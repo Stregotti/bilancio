@@ -6,6 +6,8 @@ import { COLORI_CONTO } from '../data/defaults';
 import { datiEsempio } from '../data/esempio';
 import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
 import { PaginaDrive } from './Drive';
+import { EditorCategorie } from './Categorie';
+import type { Pacchetto } from '../data/store';
 
 declare const __DATA_BUILD__: string;
 
@@ -26,6 +28,7 @@ export function Altro({ sezione }: { sezione?: string }) {
   if (sezione === 'budget') return <BudgetEditor />;
   if (sezione === 'impostazioni') return <Impostazioni />;
   if (sezione === 'dati') return <Dati />;
+  if (sezione === 'categorie') return <Sottopagina titolo="Categorie"><EditorCategorie /></Sottopagina>;
   if (sezione === 'drive') return <Sottopagina titolo="Google Drive"><PaginaDrive /></Sottopagina>;
   if (sezione === 'nota') return <Sottopagina titolo="Nota integrativa"><div className="scheda vuoto">Le note collegate a movimenti, conti e periodi arrivano nella fase 1b.</div></Sottopagina>;
   return <StatoPatrimoniale />;
@@ -43,6 +46,7 @@ function StatoPatrimoniale() {
   const menu: [string, string, string][] = [
     ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
     ['Conti e carte', 'Saldi di apertura, chiusure e addebiti delle carte', 'altro/conti'],
+    ['Categorie', `${s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).length} voci di spesa, ${s.categorie.filter((c) => c.tipo === 'entrata' && c.attiva).length} di entrata`, 'altro/categorie'],
     ['Budget', `Anno ${new Date().getFullYear()} · per macro e sottocategoria`, 'altro/budget'],
     ['Impostazioni', `Periodo dal ${s.impostazioni.giornoInizioPeriodo} del mese · obiettivo risparmio`, 'altro/impostazioni'],
     ['Google Drive', s.drive.collegato ? 'Collegato · sincronizzazione automatica' : 'Non collegato: i dati sono solo su questo telefono', 'altro/drive'],
@@ -258,6 +262,23 @@ function Impostazioni() {
 // ---------- Dati ----------
 function Dati() {
   const s = useStato();
+  async function importa(f: File) {
+    let p: Pacchetto;
+    try { p = JSON.parse(await f.text()); } catch { return toast('File non leggibile'); }
+    if (p.formato !== 'bilancio-avvio') return toast('Non è un file di avvio di Bilancio');
+    const riepilogo = [
+      p.conti?.length ? `${p.conti.length} conti e carte` : '',
+      p.categorie?.length ? `${p.categorie.length} categorie (sostituiscono quelle attuali)` : '',
+      p.budget?.length ? `${p.budget.length} voci di budget` : '',
+      p.movimenti?.length ? `${p.movimenti.length} movimenti` : '',
+      p.impostazioni ? 'impostazioni' : '',
+    ].filter(Boolean).join(', ');
+    if (!confirm(`${p.descrizione ? p.descrizione + '\n\n' : ''}Importo: ${riepilogo}. Procedo?`)) return;
+    await store.importaPacchetto(p);
+    toast('File importato');
+    vai('home');
+  }
+
   function esporta() {
     const blob = new Blob([store.esporta()], { type: 'application/json' });
     const a = document.createElement('a');
@@ -271,7 +292,11 @@ function Dati() {
       <div className="scheda pad small" style={{ fontSize: 13 }}>
         {s.movimenti.filter((m) => !m.eliminato).length} movimenti, {s.conti.length} conti. {s.drive.collegato ? 'Salvati anche sul tuo Google Drive.' : 'Per ora solo su questo telefono: collega Google Drive per salvarli.'}
       </div>
-      <button type="button" className="btn pieno largo" onClick={esporta}>Esporta tutto (JSON)</button>
+      <label className="btn pieno largo" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+        Importa file di avvio
+        <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importa(f); }} />
+      </label>
+      <button type="button" className="btn bordo largo" onClick={esporta}>Esporta tutto (JSON)</button>
       <button type="button" className="btn bordo largo" disabled={!!s.drive.collegato} style={{ opacity: s.drive.collegato ? 0.5 : 1 }} onClick={async () => {
         if (s.movimenti.length && !confirm('Sostituire tutti i dati con quelli di esempio?')) return;
         await store.sostituisciTutto(datiEsempio()); toast('Dati di esempio caricati'); vai('home');

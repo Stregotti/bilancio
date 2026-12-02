@@ -4,6 +4,16 @@ import type { Budget, Categoria, Conto, Impostazioni, Movimento } from './types'
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { categorieDefault } from './defaults';
 
+export interface Pacchetto {
+  formato: 'bilancio-avvio';
+  descrizione?: string;
+  conti?: Conto[];
+  categorie?: Categoria[];
+  budget?: Budget[];
+  movimenti?: Movimento[];
+  impostazioni?: Partial<Impostazioni>;
+}
+
 export interface Meta { conti?: string; categorie?: string; budget?: string; impostazioni?: string }
 export interface StatoDrive { foglioId?: string; link?: string; ultimaSync?: string; collegato?: boolean }
 
@@ -209,6 +219,39 @@ class Store {
       tx.onerror = () => reject(tx.error);
     });
     this.imposta({ ...dati, meta: {}, daInviare: [], pronto: true });
+  }
+
+  // File di avvio (conti, categorie, budget, movimenti, impostazioni) preparato a partire dall'Excel.
+  async importaPacchetto(p: Pacchetto) {
+    const ora = new Date().toISOString();
+    if (p.conti?.length) {
+      const ids = new Set(p.conti.map((c) => c.id));
+      const conti = [...this.stato.conti.filter((c) => !ids.has(c.id)), ...p.conti].sort((a, b) => a.ordine - b.ordine);
+      await this.kvSet('conti', conti);
+      this.imposta({ conti });
+      await this.tocca('conti');
+    }
+    if (p.categorie?.length) {
+      // Le categorie già usate da movimenti esistenti restano (disattivate) per non perdere lo storico.
+      const nuove = new Set(p.categorie.map((c) => c.id));
+      const usate = new Set(this.stato.movimenti.map((m) => m.categoriaId).filter(Boolean));
+      const tenute = this.stato.categorie.filter((c) => !nuove.has(c.id) && usate.has(c.id)).map((c) => ({ ...c, attiva: false, ordine: 10000 + c.ordine }));
+      await this.salvaCategorie([...p.categorie, ...tenute]);
+    }
+    if (p.budget?.length) await this.salvaBudget(p.budget);
+    if (p.impostazioni) await this.salvaImpostazioni(p.impostazioni);
+    if (p.movimenti?.length) {
+      const esistenti = new Set(this.stato.movimenti.map((m) => m.id));
+      const nuovi = p.movimenti.filter((m) => !esistenti.has(m.id)).map((m) => ({ ...m, creatoIl: m.creatoIl ?? ora, modificatoIl: ora }));
+      const db = await this.db!;
+      const tx = db.transaction('movimenti', 'readwrite');
+      nuovi.forEach((m) => tx.objectStore('movimenti').put(m));
+      await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+      const daInviare = [...this.stato.daInviare, ...nuovi.map((m) => m.id)];
+      await this.kvSet('daInviare', daInviare);
+      this.imposta({ movimenti: [...this.stato.movimenti, ...nuovi], daInviare });
+      this.onModifica();
+    }
   }
 
   esporta(): string {

@@ -28,7 +28,7 @@ export function Home() {
   const ultimi = [...s.movimenti].filter((m) => !m.eliminato).sort((a, b) => (b.data + b.creatoIl).localeCompare(a.data + a.creatoIl)).slice(0, 5);
   const nomeCat = new Map(s.categorie.map((c) => [c.id, c.nome]));
   const nomeConto = new Map(s.conti.map((c) => [c.id, c.nome]));
-  const tasso = ce.entrate > 0 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
+  const tasso = ce.entrate >= 100 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
 
   const daFare: { titolo: string; sotto: string; azione: string; vai: string }[] = [];
   if (credito > 0.004) daFare.push({ titolo: 'Saldo con Famiglia', sotto: `${euro(credito)} a tuo credito`, azione: 'Vedi', vai: 'movimenti?comuni=1' });
@@ -53,7 +53,7 @@ export function Home() {
           <div className="small" style={{ opacity: 0.9, fontSize: 13 }}>Risparmio del mese (utile netto)</div>
           <div className="grande num">{euro(ce.risparmio)}</div>
           <div style={{ fontSize: 13, opacity: 0.9 }}>
-            {tasso !== null ? `${tasso}% delle entrate · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%` : 'Nessuna entrata nel periodo'}
+            {tasso !== null ? `${tasso}% delle entrate · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%` : 'Stipendio non ancora arrivato nel periodo'}
           </div>
         </div>
         <div className="tessere">

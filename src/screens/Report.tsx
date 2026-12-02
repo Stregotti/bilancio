@@ -55,7 +55,7 @@ function ContoEconomicoVista() {
   const budgetMese = macroDiSpesa(s.categorie).reduce((t, m) => t + (budgetVoce(s.budget, s.categorie, anno, 'macro', m, [corrente.mese]) ?? 0), 0);
   const max = Math.max(...perMese, budgetMese, 1) * 1.1;
 
-  const tasso = ce.entrate > 0 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
+  const tasso = ce.entrate >= 100 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
   const riga = (t: string, v: string, extra: CSSProperties = {}) => (
     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, ...extra }}><span>{t}</span><span className="num">{v}</span></div>
   );
@@ -67,8 +67,8 @@ function ContoEconomicoVista() {
       <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="small muted" style={{ fontSize: 13 }}>{titolo}</div>
         {riga('Entrate', `+${euro(ce.entrate)}`, { color: 'var(--ok)' })}
-        {riga('Spese personali', `−${euro(ce.spese)}`)}
-        {riga('Contributi Famiglia', `−${euro(ce.contributiFamiglia)}`)}
+        {riga('Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
+        {riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
         {riga(`Risparmio netto${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
       </section>
 
