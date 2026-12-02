@@ -8,7 +8,8 @@ export interface Pacchetto {
   formato: 'bilancio-avvio';
   descrizione?: string;
   conti?: Conto[];
-  categorie?: Categoria[];
+  categorie?: Categoria[]; // sostituiscono l'albero attuale
+  categorieAggiuntive?: Categoria[]; // aggiunte solo se mancano (es. categorie storiche)
   budget?: Budget[];
   previsioni?: Previsione[];
   movimenti?: Movimento[];
@@ -275,6 +276,10 @@ class Store {
       const nuoveApp = CATEGORIE_NUOVE.filter((c) => !p.categorie!.some((x) => x.id === c.id || (x.tipo === c.tipo && x.nome.toLowerCase() === c.nome.toLowerCase())))
         .map((c) => ({ ...c, ordine: (p.categorie!.find((x) => x.tipo === c.tipo)?.ordine ?? 0) + 0.5 }));
       await this.salvaCategorie([...p.categorie, ...nuoveApp, ...tenute.filter((t) => !nuoveApp.some((n) => n.id === t.id))]);
+    }
+    if (p.categorieAggiuntive?.length) {
+      const mancanti = p.categorieAggiuntive.filter((c) => !this.stato.categorie.some((x) => x.id === c.id));
+      if (mancanti.length) await this.salvaCategorie([...this.stato.categorie, ...mancanti]);
     }
     if (p.budget?.length) await this.salvaBudget(p.budget);
     if (p.previsioni?.length) await this.salvaPrevisioni(p.previsioni);

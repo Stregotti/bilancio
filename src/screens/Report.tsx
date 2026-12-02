@@ -5,6 +5,7 @@ import {
 } from '../data/calc';
 import { Selettore, TestataChiara, classeStato } from '../ui/comuni';
 import { CashFlowVista } from './CashFlow';
+import { StoricoVista } from './Storico';
 
 type Vista = 'mese' | 'ytd' | 'anno';
 
@@ -23,7 +24,7 @@ export function Report({ cashFlow = false }: { cashFlow?: boolean }) {
       <main className="pagina">
         {scheda === 'ce' && <ContoEconomicoVista />}
         {scheda === 'cf' && <CashFlowVista />}
-        {scheda === 'storico' && <div className="scheda vuoto">Lo Storico dal 2007 arriva con l'import dei tuoi Excel (fase 1b).</div>}
+        {scheda === 'storico' && <StoricoVista />}
       </main>
     </>
   );
