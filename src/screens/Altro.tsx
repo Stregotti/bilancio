@@ -9,6 +9,7 @@ import { PaginaDrive } from './Drive';
 import { EditorCategorie } from './Categorie';
 import { ElencoRicorrenti } from './Ricorrenti';
 import { AllineaSaldo } from './AllineaSaldo';
+import { immagineALogo } from '../ui/immagine';
 import { DettaglioCopertura, useCopertura } from './Copertura';
 import { Fragment } from 'react';
 import type { Pacchetto } from '../data/store';
@@ -206,7 +207,27 @@ function FormConto({ conto, chiudi }: { conto: Conto; chiudi: () => void }) {
         </>
       )}
       <label className="campo">Ultime 4 cifre di IBAN o carta (per le proposte da email)<input inputMode="numeric" maxLength={4} value={c.ultime4 ?? ''} onChange={(e) => set({ ultime4: e.target.value.replace(/\D/g, '') || undefined })} /></label>
-      <label className="campo">Logo (indirizzo dell'immagine, facoltativo)<input type="url" value={c.logoUrl ?? ''} onChange={(e) => set({ logoUrl: e.target.value || undefined })} placeholder="https://…" /></label>
+      <div className="campo">Logo (facoltativo)
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ width: 52, height: 52, borderRadius: 12, border: '1px solid var(--line)', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flex: '0 0 auto' }}>
+            {c.logoUrl ? <img src={c.logoUrl} alt="Logo attuale" style={{ maxWidth: 44, maxHeight: 44, objectFit: 'contain' }} /> : <span className="small muted">—</span>}
+          </div>
+          <label className="btn" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+            {c.logoUrl ? 'Cambia immagine' : 'Scegli immagine dal telefono'}
+            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = '';
+              if (!f) return;
+              try { set({ logoUrl: await immagineALogo(f) }); toast('Logo pronto: tocca Salva'); } catch (err) { toast((err as Error).message); }
+            }} />
+          </label>
+          {c.logoUrl && <button type="button" className="icona-btn" aria-label="Togli logo" onClick={() => set({ logoUrl: undefined })} style={{ color: 'var(--bad-text)' }}><Icona nome="cestino" size={20} /></button>}
+        </div>
+        <span className="small muted" style={{ fontWeight: 400 }}>Va bene anche uno screenshot: i bordi vuoti vengono tolti da soli.</span>
+        <details style={{ fontWeight: 400 }}>
+          <summary className="small" style={{ cursor: 'pointer', padding: '6px 0' }}>Oppure incolla l'indirizzo di un'immagine</summary>
+          <input type="url" value={c.logoUrl?.startsWith('data:') ? '' : c.logoUrl ?? ''} onChange={(e) => set({ logoUrl: e.target.value || undefined })} placeholder="https://…" style={{ width: '100%' }} />
+        </details>
+      </div>
       <div className="due">
         {c.tipo !== 'carta' && <button type="button" className="interruttore" aria-pressed={c.liquidita} onClick={() => set({ liquidita: !c.liquidita })}><span className="traccia" />Nel Cash Flow</button>}
         <button type="button" className="interruttore" aria-pressed={c.nelPatrimonio} onClick={() => set({ nelPatrimonio: !c.nelPatrimonio })}><span className="traccia" />Nel patrimonio</button>
