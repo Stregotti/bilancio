@@ -6,6 +6,8 @@ import { COLORI_CONTO } from '../data/defaults';
 import { datiEsempio } from '../data/esempio';
 import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
 
+declare const __DATA_BUILD__: string;
+
 const TIPI_CONTO: { v: TipoConto; t: string }[] = [
   { v: 'cc', t: 'Conto corrente' }, { v: 'carta', t: 'Carta di credito' }, { v: 'contanti', t: 'Contanti' },
   { v: 'deposito', t: 'Conto deposito' }, { v: 'temporaneo', t: 'Temporaneo (es. trasferte)' },
@@ -275,6 +277,7 @@ function Dati() {
         if (!confirm('Cancellare tutti i dati da questo telefono? L\'operazione non si può annullare.')) return;
         await store.sostituisciTutto({ movimenti: [], conti: [], categorie: s.categorie, budget: [], impostazioni: s.impostazioni }); toast('Dati cancellati'); vai('home');
       }}>Cancella tutti i dati</button>
+      <p className="small muted" style={{ textAlign: 'center' }}>Versione dell'app: {__DATA_BUILD__} UTC</p>
     </Sottopagina>
   );
 }
