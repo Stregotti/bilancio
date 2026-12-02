@@ -1,7 +1,7 @@
 // Struttura del Google Sheet di una contabilità: una scheda per tipo di dato, una riga per record,
 // intestazioni fisse in riga 1. Le colonne "di lettura" (nomi di conto e categoria) servono a chi apre
 // il foglio a mano o lo esporta in Excel: l'app le scrive ma non le rilegge.
-import type { Budget, Categoria, Conto, Impostazioni, Movimento } from '../data/types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from '../data/types';
 
 export type Valore = string | number | boolean | null;
 export type Riga = Valore[];
@@ -20,6 +20,7 @@ export const COLONNE_CATEGORIE = ['id', 'tipo', 'macro', 'nome', 'voceCashFlow',
 export const MESI_COLONNE = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 export const COLONNE_BUDGET = ['id', 'anno', 'livello', 'chiave', ...MESI_COLONNE] as const;
 export const COLONNE_IMPOSTAZIONI = ['chiave', 'valore'] as const;
+export const COLONNE_PREVISIONI = ['id', 'periodo', 'voce', 'importo'] as const;
 
 export const SCHEDE = {
   Movimenti: COLONNE_MOVIMENTI as readonly string[],
@@ -27,6 +28,7 @@ export const SCHEDE = {
   Categorie: COLONNE_CATEGORIE as readonly string[],
   Budget: COLONNE_BUDGET as readonly string[],
   Impostazioni: COLONNE_IMPOSTAZIONI as readonly string[],
+  Previsioni: COLONNE_PREVISIONI as readonly string[],
 };
 export type NomeScheda = keyof typeof SCHEDE;
 
@@ -118,3 +120,6 @@ export const movimentoValido = (o: Record<string, unknown>): o is Movimento & Re
   (o.tipo === 'spesa' || o.tipo === 'entrata' || o.tipo === 'giroconto') && typeof o.importo === 'number' && typeof o.contoId === 'string';
 export const contoValido = (o: Record<string, unknown>): o is Conto & Record<string, unknown> => typeof o.id === 'string' && typeof o.nome === 'string' && typeof o.tipo === 'string';
 export const categoriaValida = (o: Record<string, unknown>): o is Categoria & Record<string, unknown> => typeof o.id === 'string' && typeof o.nome === 'string' && (o.tipo === 'spesa' || o.tipo === 'entrata');
+
+export const previsioneValida = (o: Record<string, unknown>): o is Previsione & Record<string, unknown> =>
+  typeof o.id === 'string' && typeof o.periodo === 'string' && typeof o.voce === 'string' && typeof o.importo === 'number';

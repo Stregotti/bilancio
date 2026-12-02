@@ -1,6 +1,6 @@
 // Archivio locale sul telefono (IndexedDB). In seguito si sincronizzerà con il Google Sheet della contabilità.
 import { useSyncExternalStore } from 'react';
-import type { Budget, Categoria, Conto, Impostazioni, Movimento } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { categorieDefault } from './defaults';
 
@@ -10,11 +10,12 @@ export interface Pacchetto {
   conti?: Conto[];
   categorie?: Categoria[];
   budget?: Budget[];
+  previsioni?: Previsione[];
   movimenti?: Movimento[];
   impostazioni?: Partial<Impostazioni>;
 }
 
-export interface Meta { conti?: string; categorie?: string; budget?: string; impostazioni?: string }
+export interface Meta { conti?: string; categorie?: string; budget?: string; impostazioni?: string; previsioni?: string }
 export interface StatoDrive { foglioId?: string; link?: string; ultimaSync?: string; collegato?: boolean }
 
 export interface Stato {
@@ -26,6 +27,7 @@ export interface Stato {
   conti: Conto[];
   categorie: Categoria[];
   budget: Budget[];
+  previsioni: Previsione[];
   impostazioni: Impostazioni;
 }
 
@@ -56,7 +58,7 @@ export const nuovoId = () =>
   (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 class Store {
-  private stato: Stato = { pronto: false, meta: {}, drive: {}, daInviare: [], movimenti: [], conti: [], categorie: [], budget: [], impostazioni: IMPOSTAZIONI_DEFAULT };
+  private stato: Stato = { pronto: false, meta: {}, drive: {}, daInviare: [], movimenti: [], conti: [], categorie: [], budget: [], previsioni: [], impostazioni: IMPOSTAZIONI_DEFAULT };
   private ascoltatori = new Set<() => void>();
   // Chiamata dopo ogni modifica fatta dall'utente (la sincronizzazione la usa per partire).
   onModifica: () => void = () => {};
@@ -105,6 +107,7 @@ class Store {
       categorie,
       conti: (await this.kvGet<Conto[]>('conti')) ?? [],
       budget: (await this.kvGet<Budget[]>('budget')) ?? [],
+      previsioni: (await this.kvGet<Previsione[]>('previsioni')) ?? [],
       impostazioni: { ...IMPOSTAZIONI_DEFAULT, ...((await this.kvGet<Impostazioni>('impostazioni')) ?? {}) },
       meta: (await this.kvGet<Meta>('meta')) ?? {},
       drive: (await this.kvGet<StatoDrive>('drive')) ?? {},
@@ -152,6 +155,14 @@ class Store {
     await this.tocca('budget');
   }
 
+  async salvaPrevisioni(voci: Previsione[]) {
+    const ids = new Set(voci.map((b) => b.id));
+    const previsioni = [...this.stato.previsioni.filter((b) => !ids.has(b.id)), ...voci.filter((v) => v.importo !== 0)];
+    await this.kvSet('previsioni', previsioni);
+    this.imposta({ previsioni });
+    await this.tocca('previsioni');
+  }
+
   async salvaImpostazioni(parziale: Partial<Impostazioni>) {
     const impostazioni = { ...this.stato.impostazioni, ...parziale };
     await this.kvSet('impostazioni', impostazioni);
@@ -181,7 +192,7 @@ class Store {
   }
 
   // Applica i dati arrivati dal foglio Google, senza segnarli come modifiche locali.
-  async applicaRemoto(dati: Partial<Pick<Stato, 'movimenti' | 'conti' | 'categorie' | 'budget' | 'impostazioni'>>, meta: Meta) {
+  async applicaRemoto(dati: Partial<Pick<Stato, 'movimenti' | 'conti' | 'categorie' | 'budget' | 'previsioni' | 'impostazioni'>>, meta: Meta) {
     const db = await this.db!;
     const tx = db.transaction(['movimenti', 'kv'], 'readwrite');
     if (dati.movimenti) {
@@ -193,6 +204,7 @@ class Store {
     if (dati.conti) kv.put(dati.conti, 'conti');
     if (dati.categorie) kv.put(dati.categorie, 'categorie');
     if (dati.budget) kv.put(dati.budget, 'budget');
+    if (dati.previsioni) kv.put(dati.previsioni, 'previsioni');
     if (dati.impostazioni) kv.put(dati.impostazioni, 'impostazioni');
     const nuovaMeta = { ...this.stato.meta, ...meta };
     kv.put(nuovaMeta, 'meta');
@@ -201,7 +213,7 @@ class Store {
   }
 
   // Sostituisce tutti i dati (usato da "dati di esempio" e, in futuro, dalla sincronizzazione).
-  async sostituisciTutto(dati: Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInviare'>) {
+  async sostituisciTutto(dati: Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInviare' | 'previsioni'> & { previsioni?: Previsione[] }) {
     const db = await this.db!;
     const tx = db.transaction(['movimenti', 'kv'], 'readwrite');
     const ms = tx.objectStore('movimenti');
@@ -211,6 +223,7 @@ class Store {
     kv.put(dati.conti, 'conti');
     kv.put(dati.categorie, 'categorie');
     kv.put(dati.budget, 'budget');
+    kv.put(dati.previsioni ?? [], 'previsioni');
     kv.put(dati.impostazioni, 'impostazioni');
     kv.put({}, 'meta');
     kv.put([], 'daInviare');
@@ -218,7 +231,7 @@ class Store {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    this.imposta({ ...dati, meta: {}, daInviare: [], pronto: true });
+    this.imposta({ ...dati, previsioni: dati.previsioni ?? [], meta: {}, daInviare: [], pronto: true });
   }
 
   // File di avvio (conti, categorie, budget, movimenti, impostazioni) preparato a partire dall'Excel.
@@ -239,6 +252,7 @@ class Store {
       await this.salvaCategorie([...p.categorie, ...tenute]);
     }
     if (p.budget?.length) await this.salvaBudget(p.budget);
+    if (p.previsioni?.length) await this.salvaPrevisioni(p.previsioni);
     if (p.impostazioni) await this.salvaImpostazioni(p.impostazioni);
     if (p.movimenti?.length) {
       // Un movimento con lo stesso id di uno già presente lo sostituisce (es. file di avvio rigenerato).

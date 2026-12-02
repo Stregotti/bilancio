@@ -4,6 +4,7 @@ import {
   budgetVoce, contoEconomico, euro, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi, periodo, periodoDi, statoBudget, MESI_BREVI,
 } from '../data/calc';
 import { Selettore, TestataChiara, classeStato } from '../ui/comuni';
+import { CashFlowVista } from './CashFlow';
 
 type Vista = 'mese' | 'ytd' | 'anno';
 
@@ -21,7 +22,7 @@ export function Report() {
       </TestataChiara>
       <main className="pagina">
         {scheda === 'ce' && <ContoEconomicoVista />}
-        {scheda === 'cf' && <div className="scheda vuoto">Il Cash Flow (previsto vs consuntivo per periodo stipendio, dal {s.impostazioni.giornoInizioPeriodo} del mese) arriva nella fase 1b.</div>}
+        {scheda === 'cf' && <CashFlowVista />}
         {scheda === 'storico' && <div className="scheda vuoto">Lo Storico dal 2007 arriva con l'import dei tuoi Excel (fase 1b).</div>}
       </main>
     </>

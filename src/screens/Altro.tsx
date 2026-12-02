@@ -281,6 +281,7 @@ function Dati() {
       p.conti?.length ? `${p.conti.length} conti e carte` : '',
       p.categorie?.length ? `${p.categorie.length} categorie (sostituiscono quelle attuali)` : '',
       p.budget?.length ? `${p.budget.length} voci di budget` : '',
+      p.previsioni?.length ? `${p.previsioni.length} previsioni di Cash Flow` : '',
       p.movimenti?.length ? `${p.movimenti.length} movimenti` : '',
       p.impostazioni ? 'impostazioni' : '',
     ].filter(Boolean).join(', ');

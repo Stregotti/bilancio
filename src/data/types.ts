@@ -62,6 +62,13 @@ export interface Budget {
   mensile: number[]; // 12 importi, gennaio → dicembre
 }
 
+export interface Previsione {
+  id: string; // `${periodo}|${voce}`
+  periodo: string; // AAAA-MM del mese in cui inizia il periodo
+  voce: string; // voce di Cash Flow
+  importo: number;
+}
+
 export interface Impostazioni {
   giornoInizioPeriodo: number; // 1–31
   obiettivoRisparmio: number; // 0–1

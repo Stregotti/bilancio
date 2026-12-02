@@ -1,5 +1,5 @@
 // Calcoli: periodi contabili, saldi, Conto Economico, budget (specifiche, sezione 4).
-import type { Budget, Categoria, Conto, Impostazioni, Movimento } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from './types';
 
 // ---------- Date ----------
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -192,3 +192,65 @@ export function coperturaCarte(conti: Conto[], movimenti: Movimento[], oggiIso: 
 }
 
 export const dataBreve = (iso: string) => { const d = daIso(iso); return `${d.getDate()} ${MESI_BREVI[d.getMonth()]}`; };
+
+// ---------- Cash Flow (per periodo stipendio) ----------
+export const VOCE_CONTRIBUTI = 'Contributi Famiglia';
+export const VOCE_COMUNI = 'Spese comuni anticipate';
+export const chiavePeriodo = (p: Periodo) => `${p.anno}-${String(p.mese + 1).padStart(2, '0')}`;
+
+export interface RigaCashFlow { voce: string; previsto: number; consuntivo: number }
+export interface CashFlow {
+  entrate: RigaCashFlow[];
+  uscite: RigaCashFlow[];
+  cassaIniziale: number | null; // null se il periodo è prima dei saldi di apertura
+  cassaFinale: number | null; // effettiva (a oggi, se il periodo è in corso)
+  altriMovimenti: number | null; // carte non ancora addebitate, giroconti verso conti non liquidi, ecc.
+  totali: { entrateP: number; entrateC: number; usciteP: number; usciteC: number };
+}
+
+// Ordine delle voci: come compaiono nelle categorie.
+export function vociCashFlow(categorie: Categoria[]) {
+  const ord = [...categorie].sort((a, b) => a.ordine - b.ordine);
+  const entrate = [...new Set(ord.filter((c) => c.tipo === 'entrata').map((c) => c.voceCashFlow || 'Altre entrate'))];
+  const uscite = [...new Set(ord.filter((c) => c.tipo === 'spesa').map((c) => c.voceCashFlow || 'Altre spese')), VOCE_CONTRIBUTI, VOCE_COMUNI];
+  return { entrate, uscite };
+}
+
+export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categoria[], conti: Conto[], previsioni: Previsione[], oggiIso: string): CashFlow {
+  const voceDi = new Map(categorie.map((c) => [c.id, c.voceCashFlow || (c.tipo === 'entrata' ? 'Altre entrate' : 'Altre spese')]));
+  const { entrate: ve, uscite: vu } = vociCashFlow(categorie);
+  const cons = new Map<string, number>();
+  const add = (v: string, x: number) => cons.set(v, (cons.get(v) ?? 0) + x);
+  for (const m of nelPeriodo(movimenti, p)) {
+    if (m.tipo === 'entrata') add(voceDi.get(m.categoriaId ?? '') ?? 'Altre entrate', m.importo);
+    else if (m.tipo === 'spesa') {
+      add(voceDi.get(m.categoriaId ?? '') ?? 'Altre spese', m.importo * quotaPersonale(m));
+      if (m.comune) add(VOCE_COMUNI, m.importo * (m.quotaComune ?? 1));
+    } else if (m.causale === 'contributo_famiglia') add(VOCE_CONTRIBUTI, m.importo);
+  }
+  const k = chiavePeriodo(p);
+  const prev = new Map(previsioni.filter((x) => x.periodo === k).map((x) => [x.voce, x.importo]));
+  const righe = (voci: string[]) => {
+    const extra = [...new Set([...cons.keys(), ...prev.keys()])].filter((v) => !ve.includes(v) && !vu.includes(v));
+    return voci.concat(voci === ve ? [] : extra)
+      .map((voce) => ({ voce, previsto: prev.get(voce) ?? 0, consuntivo: Math.round((cons.get(voce) ?? 0) * 100) / 100 }))
+      .filter((r) => r.previsto !== 0 || r.consuntivo !== 0);
+  };
+  const entrate = righe(ve), uscite = righe(vu);
+  const somma = (r: RigaCashFlow[], c: 'previsto' | 'consuntivo') => r.reduce((t, x) => t + x[c], 0);
+  const totali = { entrateP: somma(entrate, 'previsto'), entrateC: somma(entrate, 'consuntivo'), usciteP: somma(uscite, 'previsto'), usciteC: somma(uscite, 'consuntivo') };
+
+  const liquidi = conti.filter((c) => c.liquidita);
+  const apertura = liquidi.reduce((max, c) => (c.dataSaldoIniziale > max ? c.dataSaldoIniziale : max), '');
+  let cassaIniziale: number | null = null, cassaFinale: number | null = null, altriMovimenti: number | null = null;
+  if (liquidi.length && p.inizio >= apertura) {
+    const fine = p.fine < oggiIso ? p.fine : piuUnGiorno(oggiIso);
+    // Periodo futuro: la cassa di partenza prevista è quella di oggi.
+    cassaIniziale = liquidi.reduce((t, c) => t + saldoConto(c, movimenti, p.inizio <= oggiIso ? p.inizio : piuUnGiorno(oggiIso)), 0);
+    if (p.inizio <= oggiIso) {
+      cassaFinale = liquidi.reduce((t, c) => t + saldoConto(c, movimenti, fine), 0);
+      altriMovimenti = Math.round((cassaFinale - cassaIniziale - totali.entrateC + totali.usciteC) * 100) / 100;
+    }
+  }
+  return { entrate, uscite, cassaIniziale, cassaFinale, altriMovimenti, totali };
+}

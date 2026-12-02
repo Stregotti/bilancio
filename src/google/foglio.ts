@@ -54,6 +54,19 @@ export async function creaFoglio(contabilita: string, titolo: string): Promise<I
   return { id: s.spreadsheetId, nome: titolo, link: s.spreadsheetUrl };
 }
 
+// Aggiunge le schede mancanti (es. "Previsioni" su un foglio creato da una versione precedente dell'app).
+export async function assicuraSchede(id: string) {
+  const r = await api<{ sheets: { properties: { title: string } }[] }>(`${SHEETS}/${id}?fields=sheets.properties.title`);
+  const presenti = new Set(r.sheets.map((x) => x.properties.title));
+  const mancanti = (Object.keys(SCHEDE) as NomeScheda[]).filter((n) => !presenti.has(n));
+  if (mancanti.length === 0) return;
+  await api(`${SHEETS}/${id}:batchUpdate`, {
+    method: 'POST',
+    body: JSON.stringify({ requests: mancanti.map((n) => ({ addSheet: { properties: { title: n, gridProperties: { frozenRowCount: 1 } } } })) }),
+  });
+  await scriviIntervalli(id, mancanti.map((n) => ({ range: `${n}!A1`, values: [SCHEDE[n] as unknown as Riga] })));
+}
+
 export async function leggiSchede(id: string, nomi: NomeScheda[]): Promise<Record<NomeScheda, Valore[][]>> {
   const q = nomi.map((n) => `ranges=${encodeURIComponent(n)}`).join('&');
   const r = await api<{ valueRanges: { values?: Valore[][] }[] }>(`${SHEETS}/${id}/values:batchGet?${q}&valueRenderOption=UNFORMATTED_VALUE&majorDimension=ROWS`);
