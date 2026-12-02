@@ -241,15 +241,16 @@ class Store {
     if (p.budget?.length) await this.salvaBudget(p.budget);
     if (p.impostazioni) await this.salvaImpostazioni(p.impostazioni);
     if (p.movimenti?.length) {
-      const esistenti = new Set(this.stato.movimenti.map((m) => m.id));
-      const nuovi = p.movimenti.filter((m) => !esistenti.has(m.id)).map((m) => ({ ...m, creatoIl: m.creatoIl ?? ora, modificatoIl: ora }));
+      // Un movimento con lo stesso id di uno già presente lo sostituisce (es. file di avvio rigenerato).
+      const nuovi = p.movimenti.map((m) => ({ ...m, creatoIl: m.creatoIl ?? ora, modificatoIl: ora }));
+      const sostituiti = new Set(nuovi.map((m) => m.id));
       const db = await this.db!;
       const tx = db.transaction('movimenti', 'readwrite');
       nuovi.forEach((m) => tx.objectStore('movimenti').put(m));
       await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
-      const daInviare = [...this.stato.daInviare, ...nuovi.map((m) => m.id)];
+      const daInviare = [...new Set([...this.stato.daInviare, ...nuovi.map((m) => m.id)])];
       await this.kvSet('daInviare', daInviare);
-      this.imposta({ movimenti: [...this.stato.movimenti, ...nuovi], daInviare });
+      this.imposta({ movimenti: [...this.stato.movimenti.filter((m) => !sostituiti.has(m.id)), ...nuovi], daInviare });
       this.onModifica();
     }
   }

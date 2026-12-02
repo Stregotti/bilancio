@@ -16,6 +16,9 @@ const TIPI_CONTO: { v: TipoConto; t: string }[] = [
   { v: 'deposito', t: 'Conto deposito' }, { v: 'temporaneo', t: 'Temporaneo (es. trasferte)' },
 ];
 
+// "l'8", "l'11", "l'1" ma "il 17".
+const ilGiorno = (g: number) => ([1, 8, 11].includes(g) ? `l'${g}` : `il ${g}`);
+
 function Iniziali({ c }: { c: Conto }) {
   const sigla = c.nome.split(/\s+/).map((p) => p[0]).join('').slice(0, 2).toUpperCase();
   return c.logoUrl
@@ -70,7 +73,7 @@ function StatoPatrimoniale() {
                 {g.conti.map((c) => {
                   const v = saldoConto(c, s.movimenti);
                   const det = c.tipo === 'carta' && c.giornoChiusura
-                    ? `Chiusura ${c.giornoChiusura >= 31 ? 'a fine mese' : `il ${c.giornoChiusura}`} · addebito il ${c.giornoAddebito}${c.addebitoMeseSuccessivo ? ' del mese dopo' : ''}`
+                    ? `Chiusura ${c.giornoChiusura >= 31 ? 'a fine mese' : ilGiorno(c.giornoChiusura)} · addebito ${ilGiorno(c.giornoAddebito ?? 0)}${c.addebitoMeseSuccessivo ? ' del mese dopo' : ''}`
                     : TIPI_CONTO.find((t) => t.v === c.tipo)?.t;
                   return (
                     <div className="riga" key={c.id}>
