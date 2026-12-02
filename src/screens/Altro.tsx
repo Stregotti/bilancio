@@ -7,6 +7,8 @@ import { datiEsempio } from '../data/esempio';
 import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
 import { PaginaDrive } from './Drive';
 import { EditorCategorie } from './Categorie';
+import { ElencoRicorrenti } from './Ricorrenti';
+import { AllineaSaldo } from './AllineaSaldo';
 import { DettaglioCopertura, useCopertura } from './Copertura';
 import { Fragment } from 'react';
 import type { Pacchetto } from '../data/store';
@@ -33,6 +35,7 @@ export function Altro({ sezione }: { sezione?: string }) {
   if (sezione === 'budget') return <BudgetEditor />;
   if (sezione === 'impostazioni') return <Impostazioni />;
   if (sezione === 'dati') return <Dati />;
+  if (sezione === 'ricorrenti') return <Sottopagina titolo="Spese ricorrenti"><ElencoRicorrenti /></Sottopagina>;
   if (sezione === 'categorie') return <Sottopagina titolo="Categorie"><EditorCategorie /></Sottopagina>;
   if (sezione === 'drive') return <Sottopagina titolo="Google Drive"><PaginaDrive /></Sottopagina>;
   if (sezione === 'nota') return <Sottopagina titolo="Nota integrativa"><div className="scheda vuoto">Le note collegate a movimenti, conti e periodi arrivano nella fase 1b.</div></Sottopagina>;
@@ -41,6 +44,7 @@ export function Altro({ sezione }: { sezione?: string }) {
 
 function StatoPatrimoniale() {
   const s = useStato();
+  const [allinea, setAllinea] = useState<string | null>(null);
   const attivi = s.conti.filter((c) => c.attivo && c.nelPatrimonio);
   const gruppi = [
     { nome: 'Liquidità', conti: attivi.filter((c) => c.tipo !== 'carta') },
@@ -52,8 +56,9 @@ function StatoPatrimoniale() {
   const menu: [string, string, string][] = [
     ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
     ['Conti e carte', 'Saldi di apertura, chiusure e addebiti delle carte', 'altro/conti'],
+    ['Spese ricorrenti', s.ricorrenti.filter((r) => r.attiva).length ? `${s.ricorrenti.filter((r) => r.attiva).length} attive` : 'Mutuo, abbonamenti, asilo…', 'altro/ricorrenti'],
     ['Categorie', `${s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).length} voci di spesa, ${s.categorie.filter((c) => c.tipo === 'entrata' && c.attiva).length} di entrata`, 'altro/categorie'],
-    ['Budget', `Anno ${new Date().getFullYear()} · per macro e sottocategoria`, 'altro/budget'],
+    ['Budget', 'Per macro e sottocategoria, anche mese per mese', 'altro/budget'],
     ['Impostazioni', `Periodo dal ${s.impostazioni.giornoInizioPeriodo} del mese · obiettivo risparmio`, 'altro/impostazioni'],
     ['Google Drive', s.drive.collegato ? 'Collegato · sincronizzazione automatica' : 'Non collegato: i dati sono solo su questo telefono', 'altro/drive'],
     ['Dati', 'Esporta, dati di esempio, azzera', 'altro/dati'],
@@ -63,7 +68,7 @@ function StatoPatrimoniale() {
       <TestataChiara titolo="Stato Patrimoniale">
         <div className="small muted" style={{ fontSize: 13 }}>Al {new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
         <div className="grande num">{euro(totale)}</div>
-        <div className="small muted" style={{ fontSize: 13 }}>Liquidità netta · investimenti e immobili dalla fase 2</div>
+        <div className="small muted" style={{ fontSize: 13 }}>Liquidità netta · tocca un conto per allinearne il saldo</div>
       </TestataChiara>
       <main className="pagina">
         {attivi.length === 0 && <div className="scheda vuoto">Nessun conto. <button type="button" className="link" onClick={() => vai('altro/conti')}>Aggiungi il primo</button></div>}
@@ -82,11 +87,13 @@ function StatoPatrimoniale() {
                   const rischio = !!cop && (cop.netto < 0 || !!cop.primoScoperto);
                   return (
                     <Fragment key={c.id}>
-                      <div className="riga" style={cop ? { borderBottom: 0 } : undefined}>
+                      <button type="button" className="riga" onClick={() => setAllinea(allinea === c.id ? null : c.id)} aria-expanded={allinea === c.id}
+                        style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', borderBottom: cop || allinea === c.id ? 0 : '1px solid var(--line-soft)' }}>
                         <Iniziali c={c} />
                         <div className="corpo"><div className="titolo">{c.nome}</div><div className="sotto">{det}</div></div>
                         <div className={`importo num ${v < 0 || rischio ? 'bad-text' : ''}`}>{euro(v, true)}</div>
-                      </div>
+                      </button>
+                      {allinea === c.id && <AllineaSaldo conto={c} chiudi={() => setAllinea(null)} />}
                       {cop && <DettaglioCopertura c={cop} />}
                     </Fragment>
                   );
@@ -212,42 +219,86 @@ function FormConto({ conto, chiudi }: { conto: Conto; chiudi: () => void }) {
 }
 
 // ---------- Budget ----------
+const MESI_B = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 function BudgetEditor() {
   const s = useStato();
-  const anno = new Date().getFullYear();
-  const valore = (livello: 'macro' | 'sotto', chiave: string) => s.budget.find((b) => b.id === idBudget(anno, livello, chiave))?.mensile[0] ?? 0;
-  const [bozza, setBozza] = useState<Record<string, string>>({});
-  const leggi = (livello: 'macro' | 'sotto', chiave: string) => bozza[idBudget(anno, livello, chiave)] ?? (valore(livello, chiave) ? String(valore(livello, chiave)) : '');
-  const scrivi = (livello: 'macro' | 'sotto', chiave: string, v: string) => setBozza({ ...bozza, [idBudget(anno, livello, chiave)]: v });
+  const [anno, setAnno] = useState(new Date().getFullYear());
+  const [bozza, setBozza] = useState<Record<string, number[]>>({});
+  const [aperta, setAperta] = useState<string | null>(null);
+  const salvato = (id: string) => s.budget.find((b) => b.id === id)?.mensile ?? Array(12).fill(0);
+  const mesi = (id: string) => bozza[id] ?? salvato(id);
+  const num = (t: string) => Math.max(0, Math.round((Number(t.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100);
+  const uguali = (v: number[]) => v.every((x) => x === v[0]);
+  const imposta = (id: string, v: number[]) => setBozza({ ...bozza, [id]: v });
+
   async function salva() {
-    const voci: Budget[] = Object.entries(bozza).map(([id, v]) => {
-      const [, livello, chiave] = id.split('|');
-      return { id, anno, livello: livello as 'macro' | 'sotto', chiave, mensile: Array(12).fill(Math.max(0, Number(v.replace(',', '.')) || 0)) };
+    const voci: Budget[] = Object.entries(bozza).map(([id, mensile]) => {
+      const [a, livello, chiave] = id.split('|');
+      return { id, anno: Number(a), livello: livello as 'macro' | 'sotto', chiave, mensile };
     });
     await store.salvaBudget(voci);
     setBozza({});
     toast('Budget salvato');
   }
+
+  const riga = (livello: 'macro' | 'sotto', chiave: string, nome: string) => {
+    const id = idBudget(anno, livello, chiave);
+    const v = mesi(id);
+    const variabile = !uguali(v);
+    return (
+      <div key={id} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: livello === 'sotto' ? 10 : 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: livello === 'macro' ? 15 : 14 }}>
+          <span style={{ flex: 1, fontWeight: livello === 'macro' ? 700 : 400 }}>{nome}</span>
+          {variabile ? (
+            <span className="small muted num" style={{ width: 110, textAlign: 'right' }}>{euro(v.reduce((t, x) => t + x, 0))}/anno</span>
+          ) : (
+            <input inputMode="decimal" value={v[0] ? String(v[0]).replace('.', ',') : ''} placeholder={livello === 'macro' ? 'somma voci' : ''}
+              onChange={(e) => imposta(id, Array(12).fill(num(e.target.value)))} aria-label={`Budget mensile ${nome}`}
+              style={{ width: 110, height: 38, border: '1px solid var(--line)', borderRadius: 8, padding: '0 10px', textAlign: 'right' }} />
+          )}
+          <button type="button" className="link" style={{ minWidth: 56, minHeight: 36 }} onClick={() => setAperta(aperta === id ? null : id)} aria-expanded={aperta === id}>{aperta === id ? 'chiudi' : 'mesi'}</button>
+        </div>
+        {aperta === id && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0,1fr))', gap: 6, background: 'var(--bg)', borderRadius: 10, padding: 8 }}>
+            {MESI_B.map((m, i) => (
+              <label key={m} className="small muted" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>{m}
+                <input inputMode="decimal" value={v[i] ? String(v[i]).replace('.', ',') : ''} aria-label={`${nome} ${m}`}
+                  onChange={(e) => { const n = [...v]; n[i] = num(e.target.value); imposta(id, n); }}
+                  style={{ height: 34, border: '1px solid var(--line)', borderRadius: 8, padding: '0 6px', textAlign: 'right', fontSize: 14 }} />
+              </label>
+            ))}
+            <button type="button" className="link" style={{ gridColumn: '1 / -1', justifySelf: 'start', minHeight: 32 }} onClick={() => imposta(id, Array(12).fill(v[0]))}>Uguale per tutti i mesi (come gennaio)</button>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <Sottopagina titolo={`Budget ${anno}`}>
-      <p className="small muted" style={{ margin: 0, fontSize: 13 }}>Importi mensili. Se una macro-categoria è vuota, il suo budget è la somma delle sottocategorie. Il budget mese per mese (es. vacanze ad agosto) arriva in seguito.</p>
+    <Sottopagina titolo="Budget">
+      <div className="scheda" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
+        <button type="button" className="icona-btn" aria-label="Anno precedente" onClick={() => setAnno(anno - 1)}><Icona nome="sx" size={18} /></button>
+        <b>{anno}</b>
+        <button type="button" className="icona-btn" aria-label="Anno successivo" onClick={() => setAnno(anno + 1)}><Icona nome="dx" size={18} /></button>
+      </div>
+      {!s.budget.some((b) => b.anno === anno) && s.budget.some((b) => b.anno === anno - 1) && (
+        <button type="button" className="btn pieno largo" onClick={async () => {
+          await store.salvaBudget(s.budget.filter((b) => b.anno === anno - 1).map((b) => ({ ...b, anno, id: idBudget(anno, b.livello, b.chiave) })));
+          toast(`Budget ${anno - 1} copiato sul ${anno}`);
+        }}>Parti dal budget {anno - 1}</button>
+      )}
+      <p className="small muted" style={{ margin: 0, fontSize: 13 }}>Importi mensili. "mesi" permette importi diversi mese per mese (es. vacanze ad agosto). Una macro-categoria vuota vale la somma delle sue voci.</p>
       {macroDiSpesa(s.categorie).map((m) => (
-        <section className="scheda pad" key={m} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <b>{m}</b>
-            <input inputMode="decimal" value={leggi('macro', m)} onChange={(e) => scrivi('macro', m, e.target.value)} placeholder="somma voci" aria-label={`Budget mensile ${m}`} style={{ width: 120, height: 40, border: '1px solid var(--line)', borderRadius: 10, padding: '0 10px', textAlign: 'right' }} />
-          </label>
-          {s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva && c.macro === m).map((c) => (
-            <label key={c.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, fontSize: 14, paddingLeft: 10 }}>
-              <span>{c.nome}</span>
-              <input inputMode="decimal" value={leggi('sotto', c.id)} onChange={(e) => scrivi('sotto', c.id, e.target.value)} aria-label={`Budget mensile ${c.nome}`} style={{ width: 100, height: 36, border: '1px solid var(--line)', borderRadius: 8, padding: '0 10px', textAlign: 'right' }} />
-            </label>
-          ))}
+        <section className="scheda pad" key={m} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {riga('macro', m, m)}
+          {s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva && c.macro === m).map((c) => riga('sotto', c.id, c.nome))}
         </section>
       ))}
-      <div style={{ position: 'sticky', bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))' }}>
-        <button type="button" className="btn pieno largo" disabled={Object.keys(bozza).length === 0} onClick={salva} style={{ opacity: Object.keys(bozza).length ? 1 : 0.5 }}>Salva budget</button>
-      </div>
+      {Object.keys(bozza).length > 0 && (
+        <div style={{ position: 'sticky', bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))' }}>
+          <button type="button" className="btn pieno largo" onClick={salva}>Salva budget</button>
+        </div>
+      )}
     </Sottopagina>
   );
 }

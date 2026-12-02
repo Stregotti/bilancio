@@ -9,11 +9,19 @@ import { Movimenti } from './screens/Movimenti';
 import { Report } from './screens/Report';
 import { Altro } from './screens/Altro';
 import { avviaSincronizzazioneAutomatica } from './data/sync';
+import { generaAutomatiche } from './data/scadenze';
 
 function App() {
   const { percorso, parametri } = useRotta();
   const s = useStato();
   const aggiornamento = useAggiornamento();
+  // Ricorrenti automatiche arrivate a scadenza: all'apertura, quando cambiano e al ritorno in primo piano.
+  useEffect(() => { if (s.pronto) generaAutomatiche().catch(() => {}); }, [s.pronto, s.ricorrenti]);
+  useEffect(() => {
+    const f = () => { if (document.visibilityState === 'visible') generaAutomatiche().catch(() => {}); };
+    document.addEventListener('visibilitychange', f);
+    return () => document.removeEventListener('visibilitychange', f);
+  }, []);
   if (!s.pronto) return <div className="vuoto" style={{ paddingTop: 80 }}>Caricamento…</div>;
 
   const [sezione, sotto] = percorso.split('/');
@@ -27,7 +35,7 @@ function App() {
         </div>
       )}
       {sezione === 'movimenti' ? <Movimenti soloComuni={parametri.get('comuni') === '1'} />
-        : sezione === 'report' ? <Report />
+        : sezione === 'report' ? <Report key={parametri.get('cf') ?? ''} cashFlow={parametri.get('cf') === '1'} />
         : sezione === 'altro' ? <Altro sezione={sotto} />
         : <Home />}
       <Nav attiva={sezione || 'home'} />

@@ -8,9 +8,9 @@ import { CashFlowVista } from './CashFlow';
 
 type Vista = 'mese' | 'ytd' | 'anno';
 
-export function Report() {
+export function Report({ cashFlow = false }: { cashFlow?: boolean }) {
   const s = useStato();
-  const [scheda, setScheda] = useState<'ce' | 'cf' | 'storico'>('ce');
+  const [scheda, setScheda] = useState<'ce' | 'cf' | 'storico'>(cashFlow ? 'cf' : 'ce');
   return (
     <>
       <TestataChiara titolo="Report">

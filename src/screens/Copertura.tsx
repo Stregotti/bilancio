@@ -1,5 +1,5 @@
 import { useStato } from '../data/store';
-import { coperturaCarte, dataBreve, euro, oggi, type CoperturaCarte } from '../data/calc';
+import { andamentoCassa, coperturaCarte, dataBreve, euro, oggi, periodoDi, type CoperturaCarte } from '../data/calc';
 import { vai } from '../ui/comuni';
 
 export const useCopertura = () => {
@@ -9,27 +9,37 @@ export const useCopertura = () => {
 
 const inRischio = (c: CoperturaCarte) => c.netto < 0 || !!c.primoScoperto;
 
-// Avviso in Home: compare solo quando le carte da addebitare superano il saldo del conto di addebito.
+// Avviso in Home quando le carte da addebitare superano il saldo del conto di addebito.
+// Se quel conto è nel Cash Flow, l'avviso guarda il saldo giorno per giorno con stipendio e previsioni datate:
+// rosso se il saldo va davvero sotto zero, ambra se l'addebito è coperto da un accredito previsto prima.
 export function AvvisoCopertura() {
+  const s = useStato();
   const rischi = useCopertura().filter(inRischio);
   if (rischi.length === 0) return null;
+  const g = s.impostazioni.giornoInizioPeriodo;
   return (
     <>
       {rischi.map((c) => {
         const prossimo = c.primoScoperto ?? c.addebiti[0];
+        const andamento = c.conto.liquidita && prossimo ? andamentoCassa(periodoDi(prossimo.data, g), s.conti, s.movimenti, s.previsioni, oggi(), s.categorie, g) : null;
+        const minimo = andamento?.minimo;
+        const coperto = !!andamento && (!minimo || minimo.saldo >= 0);
+        const colore = coperto ? 'var(--warn-fill)' : 'var(--bad-fill)';
         return (
-          <section key={c.conto.id} className="scheda" style={{ borderColor: 'var(--bad-fill)', background: '#FDF1EF', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }} role="alert">
+          <section key={c.conto.id} className="scheda" style={{ borderColor: colore, background: coperto ? '#FDF6E9' : '#FDF1EF', padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 6 }} role="alert">
             <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
-              <b style={{ fontSize: 14, color: 'var(--bad-text)' }}>Copertura carte su {c.conto.nome}</b>
-              <b className="num bad-text" style={{ fontSize: 14, whiteSpace: 'nowrap' }}>mancano {euro(-c.netto)}</b>
+              <b style={{ fontSize: 14, color: coperto ? 'var(--warn-text)' : 'var(--bad-text)' }}>Copertura carte su {c.conto.nome}</b>
+              <b className={`num ${coperto ? 'warn-text' : 'bad-text'}`} style={{ fontSize: 14, whiteSpace: 'nowrap' }}>{coperto ? 'coperta' : minimo ? `${euro(minimo.saldo)} il ${dataBreve(minimo.data)}` : `mancano ${euro(-c.netto)}`}</b>
             </div>
             <div className="small" style={{ fontSize: 13 }}>
               Carte da addebitare {euro(c.debitoCarte)} contro un saldo di {euro(c.saldo)}.
-              {prossimo && <> Prossimo addebito: <b>{prossimo.carta.nome} il {dataBreve(prossimo.data)}</b>, {euro(prossimo.importo)}{prossimo.stimato ? ' (stima, estratto ancora aperto)' : ''}.</>}
+              {prossimo && <> Prossimo addebito: <b>{prossimo.carta.nome} il {dataBreve(prossimo.data)}</b>, {euro(prossimo.importo)}{prossimo.stimato ? ' (stima)' : ''}.</>}
+              {coperto && ' Gli accrediti previsti prima di allora (stipendio e previsioni con data) bastano a coprirlo.'}
+              {!coperto && minimo && ' Anche contando gli accrediti previsti, il saldo scende sotto zero.'}
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span className="small muted">Stipendi in arrivo non considerati</span>
-              <button type="button" className="link" onClick={() => vai('altro')}>Dettaglio</button>
+              <span className="small muted">{andamento ? 'Dal saldo giorno per giorno del Cash Flow' : 'Stipendi in arrivo non considerati'}</span>
+              <button type="button" className="link" onClick={() => vai(andamento ? 'report?cf=1' : 'altro')}>Dettaglio</button>
             </div>
           </section>
         );

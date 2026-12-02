@@ -3,14 +3,14 @@
 // quando l'app torna in primo piano e qualche secondo dopo ogni modifica.
 import { useSyncExternalStore } from 'react';
 import { store, type Meta } from './store';
-import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { COLORI_CONTO } from './defaults';
 import { accedi, esci, googleConfigurato, tokenValido, TokenScaduto } from '../google/auth';
 import { aggiungiRighe, assicuraSchede, creaFoglio, leggiSchede, riscriviScheda, scriviIntervalli, trovaFoglio } from '../google/foglio';
 import {
   SCHEDE, budgetARiga, categoriaValida, contoValido, impostazioniARighe, movimentoARiga, movimentoValido, oggettoARiga,
-  previsioneValida, righeAImpostazioni, righeAOggetti, rigaABudget, type NomeScheda, type Nomi, type Valore,
+  previsioneValida, ricorrenteValida, righeAImpostazioni, righeAOggetti, rigaABudget, type NomeScheda, type Nomi, type Valore,
 } from '../google/schema';
 import { confrontaRaccolta, unisciMovimenti } from './unione';
 
@@ -133,6 +133,7 @@ async function esegui() {
     const categorieRemote = righeAOggetti(remoto.Categorie).filter(categoriaValida).map((o) => ({ attiva: true, ...(o as unknown as Categoria) }));
     const budgetRemoto = righeAOggetti(remoto.Budget).map(rigaABudget).filter((b): b is Budget => !!b);
     const previsioniRemote = righeAOggetti(remoto.Previsioni).filter(previsioneValida) as unknown as Previsione[];
+    const ricorrentiRemote = righeAOggetti(remoto.Ricorrenti).filter(ricorrenteValida).map((o) => ({ attiva: true, automatica: false, ...(o as unknown as Ricorrente) }));
     const { _meta: _x, ...impSenzaMeta } = impRemote as Record<string, unknown>;
 
     const vinc = {
@@ -140,6 +141,7 @@ async function esegui() {
       categorie: confrontaRaccolta(locale.meta.categorie, metaRemota.categorie, locale.categorie.length === 0, categorieRemote.length === 0),
       budget: confrontaRaccolta(locale.meta.budget, metaRemota.budget, locale.budget.length === 0, budgetRemoto.length === 0),
       previsioni: confrontaRaccolta(locale.meta.previsioni, metaRemota.previsioni, locale.previsioni.length === 0, previsioniRemote.length === 0),
+      ricorrenti: confrontaRaccolta(locale.meta.ricorrenti, metaRemota.ricorrenti, locale.ricorrenti.length === 0, ricorrentiRemote.length === 0),
       impostazioni: confrontaRaccolta(locale.meta.impostazioni, metaRemota.impostazioni, false, Object.keys(impSenzaMeta).length === 0),
     };
     const finale = {
@@ -147,6 +149,7 @@ async function esegui() {
       categorie: vinc.categorie === 'remoto' ? categorieRemote : locale.categorie,
       budget: vinc.budget === 'remoto' ? budgetRemoto : locale.budget,
       previsioni: vinc.previsioni === 'remoto' ? previsioniRemote : locale.previsioni,
+      ricorrenti: vinc.ricorrenti === 'remoto' ? ricorrentiRemote : locale.ricorrenti,
       impostazioni: vinc.impostazioni === 'remoto' ? { ...IMPOSTAZIONI_DEFAULT, ...(impSenzaMeta as Partial<Impostazioni>) } : locale.impostazioni,
     };
     const metaFinale: Meta = {};
@@ -165,6 +168,7 @@ async function esegui() {
     if (vinc.conti === 'locale') await riscriviScheda(foglioId, 'Conti', intestazioni('Conti'), finale.conti.map((c) => oggettoARiga(c as unknown as Record<string, unknown>, intestazioni('Conti'))));
     if (vinc.categorie === 'locale') await riscriviScheda(foglioId, 'Categorie', intestazioni('Categorie'), finale.categorie.map((c) => oggettoARiga(c as unknown as Record<string, unknown>, intestazioni('Categorie'))));
     if (vinc.budget === 'locale') await riscriviScheda(foglioId, 'Budget', intestazioni('Budget'), finale.budget.map((b) => budgetARiga(b, intestazioni('Budget'))));
+    if (vinc.ricorrenti === 'locale') await riscriviScheda(foglioId, 'Ricorrenti', intestazioni('Ricorrenti'), finale.ricorrenti.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Ricorrenti'))));
     if (vinc.previsioni === 'locale') await riscriviScheda(foglioId, 'Previsioni', intestazioni('Previsioni'), finale.previsioni.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Previsioni'))));
     const metaCambiata = (Object.keys(metaFinale) as (keyof Meta)[]).some((k) => metaFinale[k] !== metaRemota[k]);
     if (vinc.impostazioni === 'locale' || metaCambiata) {
@@ -179,7 +183,7 @@ async function esegui() {
       nelFrattempo.forEach((m) => perId.set(m.id, m));
       unione.risultato = [...perId.values()];
     }
-    (['conti', 'categorie', 'budget', 'previsioni', 'impostazioni'] as const).forEach((k) => { if (ora.meta[k] !== locale.meta[k]) { vinc[k] = 'pari'; metaFinale[k] = ora.meta[k]; } });
+    (['conti', 'categorie', 'budget', 'previsioni', 'ricorrenti', 'impostazioni'] as const).forEach((k) => { if (ora.meta[k] !== locale.meta[k]) { vinc[k] = 'pari'; metaFinale[k] = ora.meta[k]; } });
     const versioniLocali = new Map(ora.movimenti.map((l) => [l.id, l.modificatoIl]));
     const arrivati = unione.risultato.length !== ora.movimenti.length || unione.risultato.some((m) => versioniLocali.get(m.id) !== m.modificatoIl);
     await store.applicaRemoto({
@@ -188,6 +192,7 @@ async function esegui() {
       ...(vinc.categorie === 'remoto' ? { categorie: finale.categorie } : {}),
       ...(vinc.budget === 'remoto' ? { budget: finale.budget } : {}),
       ...(vinc.previsioni === 'remoto' ? { previsioni: finale.previsioni } : {}),
+      ...(vinc.ricorrenti === 'remoto' ? { ricorrenti: finale.ricorrenti } : {}),
       ...(vinc.impostazioni === 'remoto' ? { impostazioni: finale.impostazioni } : {}),
     }, metaFinale);
     await store.inviati(inviando);

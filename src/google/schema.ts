@@ -1,7 +1,7 @@
 // Struttura del Google Sheet di una contabilità: una scheda per tipo di dato, una riga per record,
 // intestazioni fisse in riga 1. Le colonne "di lettura" (nomi di conto e categoria) servono a chi apre
 // il foglio a mano o lo esporta in Excel: l'app le scrive ma non le rilegge.
-import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from '../data/types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione, Ricorrente } from '../data/types';
 
 export type Valore = string | number | boolean | null;
 export type Riga = Valore[];
@@ -20,6 +20,7 @@ export const COLONNE_CATEGORIE = ['id', 'tipo', 'macro', 'nome', 'voceCashFlow',
 export const MESI_COLONNE = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 export const COLONNE_BUDGET = ['id', 'anno', 'livello', 'chiave', ...MESI_COLONNE] as const;
 export const COLONNE_IMPOSTAZIONI = ['chiave', 'valore'] as const;
+export const COLONNE_RICORRENTI = ['id', 'descrizione', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'causale', 'frequenza', 'inizio', 'fine', 'automatica', 'saltate', 'attiva'] as const;
 export const COLONNE_PREVISIONI = ['id', 'periodo', 'voce', 'importo', 'data', 'nota', 'straordinaria'] as const;
 
 export const SCHEDE = {
@@ -29,12 +30,13 @@ export const SCHEDE = {
   Budget: COLONNE_BUDGET as readonly string[],
   Impostazioni: COLONNE_IMPOSTAZIONI as readonly string[],
   Previsioni: COLONNE_PREVISIONI as readonly string[],
+  Ricorrenti: COLONNE_RICORRENTI as readonly string[],
 };
 export type NomeScheda = keyof typeof SCHEDE;
 
 const SOLA_LETTURA = new Set(['conto', 'contoDestinazione', 'macroCategoria', 'categoria']);
 const NUMERICI = new Set(['importo', 'quotaComune', 'saldoIniziale', 'giornoChiusura', 'giornoAddebito', 'ordine', 'anno', ...MESI_COLONNE]);
-const BOOLEANI = new Set(['straordinaria', 'comune', 'eliminato', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'attiva']);
+const BOOLEANI = new Set(['automatica', 'straordinaria', 'comune', 'eliminato', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'attiva']);
 
 // ---------- Da riga del foglio a oggetto ----------
 function cella(v: unknown, col: string): unknown {
@@ -44,7 +46,7 @@ function cella(v: unknown, col: string): unknown {
     return Number.isFinite(n) ? n : undefined;
   }
   if (BOOLEANI.has(col)) return v === true || v === 'TRUE' || v === 'true' || v === 'VERO' || v === 1;
-  if (col === 'data' || col === 'dataSaldoIniziale') return dataTesto(v);
+  if (col === 'data' || col === 'dataSaldoIniziale' || col === 'inizio' || col === 'fine') return dataTesto(v);
   if (col === 'periodo') return typeof v === 'number' ? dataTesto(v).slice(0, 7) : String(v).slice(0, 7);
   return String(v);
 }
@@ -124,3 +126,6 @@ export const categoriaValida = (o: Record<string, unknown>): o is Categoria & Re
 
 export const previsioneValida = (o: Record<string, unknown>): o is Previsione & Record<string, unknown> =>
   typeof o.id === 'string' && typeof o.periodo === 'string' && typeof o.voce === 'string' && typeof o.importo === 'number';
+
+export const ricorrenteValida = (o: Record<string, unknown>): o is Ricorrente & Record<string, unknown> =>
+  typeof o.id === 'string' && typeof o.descrizione === 'string' && typeof o.importo === 'number' && typeof o.contoId === 'string' && typeof o.inizio === 'string' && typeof o.frequenza === 'string';

@@ -7,6 +7,7 @@ import {
 import { BarraBudget, Icona, classeStato, vai } from '../ui/comuni';
 import { StatoSync } from './Drive';
 import { AvvisoCopertura, useCopertura } from './Copertura';
+import { ScadenzeHome } from './ScadenzeHome';
 
 export function Home() {
   const s = useStato();
@@ -82,6 +83,7 @@ export function Home() {
       <main className="pagina">
         <StatoSync compatta />
         <AvvisoCopertura />
+        <ScadenzeHome />
         {daFare.length > 0 && (
           <section className="sezione">
             <h2>Da fare</h2>

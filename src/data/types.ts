@@ -74,6 +74,26 @@ export interface Previsione {
   data?: string; // AAAA-MM-GG prevista, se nota (es. tredicesima il 20 dicembre)
 }
 
+export type Frequenza = 'mensile' | 'bimestrale' | 'trimestrale' | 'semestrale' | 'annuale';
+
+// Spesa, entrata o giroconto che si ripete (mutuo, abbonamenti, asilo, contributo al conto comune…).
+export interface Ricorrente {
+  id: string;
+  descrizione: string;
+  tipo: TipoMovimento;
+  importo: number;
+  contoId: string;
+  contoDestId?: string;
+  categoriaId?: string;
+  causale?: Movimento['causale'];
+  frequenza: Frequenza;
+  inizio: string; // prima scadenza AAAA-MM-GG (il giorno del mese viene da qui)
+  fine?: string;
+  automatica: boolean; // true: il movimento si crea da solo; false: arriva in Home da confermare
+  saltate?: string; // date saltate, separate da virgola
+  attiva: boolean;
+}
+
 export interface Impostazioni {
   giornoInizioPeriodo: number; // 1–31
   obiettivoRisparmio: number; // 0–1
