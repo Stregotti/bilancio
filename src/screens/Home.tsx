@@ -6,6 +6,7 @@ import {
 } from '../data/calc';
 import { BarraBudget, Icona, classeStato, vai } from '../ui/comuni';
 import { StatoSync } from './Drive';
+import { AvvisoCopertura, useCopertura } from './Copertura';
 
 export function Home() {
   const s = useStato();
@@ -24,6 +25,7 @@ export function Home() {
   const budgetTotale = righeBudget.reduce((t, r) => t + (r.budget ?? 0), 0);
 
   const conti = s.conti.filter((c) => c.attivo && c.nelPatrimonio);
+  const copertura = new Map(useCopertura().map((c) => [c.conto.id, c]));
   const credito = creditoFamiglia(s.movimenti);
   const ultimi = [...s.movimenti].filter((m) => !m.eliminato).sort((a, b) => (b.data + b.creatoIl).localeCompare(a.data + a.creatoIl)).slice(0, 5);
   const nomeCat = new Map(s.categorie.map((c) => [c.id, c.nome]));
@@ -79,6 +81,7 @@ export function Home() {
 
       <main className="pagina">
         <StatoSync compatta />
+        <AvvisoCopertura />
         {daFare.length > 0 && (
           <section className="sezione">
             <h2>Da fare</h2>
@@ -125,10 +128,13 @@ export function Home() {
             <div className="striscia">
               {conti.map((c) => {
                 const v = saldoConto(c, s.movimenti);
+                const cop = copertura.get(c.id);
+                const rischio = !!cop && (cop.netto < 0 || !!cop.primoScoperto);
                 return (
-                  <div className="chip-conto" key={c.id}>
+                  <div className="chip-conto" key={c.id} style={rischio ? { borderColor: 'var(--bad-fill)', background: '#FDF1EF' } : undefined}>
                     <div className="small muted">{c.nome}</div>
-                    <div className="num" style={{ fontSize: 16, fontWeight: 700, color: v < 0 ? 'var(--bad-text)' : undefined }}>{euro(v)}</div>
+                    <div className="num" style={{ fontSize: 16, fontWeight: 700, color: v < 0 || rischio ? 'var(--bad-text)' : undefined }}>{euro(v)}</div>
+                    {cop && <div className={`small num ${rischio ? 'bad-text' : 'muted'}`}>netto carte {euro(cop.netto)}</div>}
                   </div>
                 );
               })}

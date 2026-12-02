@@ -149,3 +149,46 @@ export const statoBudget = (speso: number, budget: number): StatoBudget => {
 };
 
 export const macroDiSpesa = (categorie: Categoria[]) => [...new Set(categorie.filter((c) => c.tipo === 'spesa' && c.attiva).map((c) => c.macro))];
+
+// ---------- Copertura delle carte di credito ----------
+// Per ogni conto su cui vengono addebitate delle carte: quanto devono le carte, il saldo "al netto delle carte"
+// e i prossimi addebiti con il saldo previsto dopo ciascuno (stipendi in arrivo non considerati).
+export interface AddebitoCarta { carta: Conto; data: string; chiusura: string; importo: number; stimato: boolean; saldoDopo: number }
+export interface CoperturaCarte { conto: Conto; saldo: number; debitoCarte: number; netto: number; addebiti: AddebitoCarta[]; primoScoperto?: AddebitoCarta }
+
+const piuUnGiorno = (iso: string) => { const d = daIso(iso); d.setDate(d.getDate() + 1); return isoData(d); };
+
+function prossimoAddebito(carta: Conto, movimenti: Movimento[], oggiIso: string): Omit<AddebitoCarta, 'saldoDopo'> | null {
+  if (!carta.giornoAddebito || !carta.giornoChiusura) return null;
+  const [a, m] = oggiIso.split('-').map(Number);
+  for (let k = 0; k < 3; k++) {
+    const data = dataDi(a, m - 1 + k, carta.giornoAddebito);
+    if (data < oggiIso) continue;
+    const chiusura = dataDi(a, m - 1 + k - (carta.addebitoMeseSuccessivo ? 1 : 0), carta.giornoChiusura);
+    const chiuso = chiusura < oggiIso;
+    const saldo = chiuso ? saldoConto(carta, movimenti, piuUnGiorno(chiusura)) : saldoConto(carta, movimenti);
+    return { carta, data, chiusura, importo: Math.max(0, Math.round(-saldo * 100) / 100), stimato: !chiuso };
+  }
+  return null;
+}
+
+export function coperturaCarte(conti: Conto[], movimenti: Movimento[], oggiIso: string): CoperturaCarte[] {
+  const carte = conti.filter((c) => c.attivo && c.tipo === 'carta' && c.contoAddebitoId);
+  const perConto = new Map<string, Conto[]>();
+  carte.forEach((c) => perConto.set(c.contoAddebitoId!, [...(perConto.get(c.contoAddebitoId!) ?? []), c]));
+  const out: CoperturaCarte[] = [];
+  for (const [id, cc] of perConto) {
+    const conto = conti.find((c) => c.id === id);
+    if (!conto) continue;
+    const saldo = saldoConto(conto, movimenti);
+    const debitoCarte = cc.reduce((t, c) => t + Math.max(0, -saldoConto(c, movimenti)), 0);
+    let progressivo = saldo;
+    const addebiti = cc.map((c) => prossimoAddebito(c, movimenti, oggiIso)).filter((x): x is Omit<AddebitoCarta, 'saldoDopo'> => !!x && x.importo > 0)
+      .sort((x, y) => x.data.localeCompare(y.data))
+      .map((x) => { progressivo -= x.importo; return { ...x, saldoDopo: Math.round(progressivo * 100) / 100 }; });
+    out.push({ conto, saldo, debitoCarte, netto: Math.round((saldo - debitoCarte) * 100) / 100, addebiti, primoScoperto: addebiti.find((x) => x.saldoDopo < 0) });
+  }
+  return out;
+}
+
+export const dataBreve = (iso: string) => { const d = daIso(iso); return `${d.getDate()} ${MESI_BREVI[d.getMonth()]}`; };

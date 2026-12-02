@@ -7,6 +7,8 @@ import { datiEsempio } from '../data/esempio';
 import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
 import { PaginaDrive } from './Drive';
 import { EditorCategorie } from './Categorie';
+import { DettaglioCopertura, useCopertura } from './Copertura';
+import { Fragment } from 'react';
 import type { Pacchetto } from '../data/store';
 
 declare const __DATA_BUILD__: string;
@@ -45,6 +47,7 @@ function StatoPatrimoniale() {
     { nome: 'Carte di credito', conti: attivi.filter((c) => c.tipo === 'carta') },
   ];
   const credito = creditoFamiglia(s.movimenti);
+  const copertura = new Map(useCopertura().map((c) => [c.conto.id, c]));
   const totale = attivi.reduce((t, c) => t + saldoConto(c, s.movimenti), 0) + credito;
   const menu: [string, string, string][] = [
     ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
@@ -75,12 +78,17 @@ function StatoPatrimoniale() {
                   const det = c.tipo === 'carta' && c.giornoChiusura
                     ? `Chiusura ${c.giornoChiusura >= 31 ? 'a fine mese' : ilGiorno(c.giornoChiusura)} · addebito ${ilGiorno(c.giornoAddebito ?? 0)}${c.addebitoMeseSuccessivo ? ' del mese dopo' : ''}`
                     : TIPI_CONTO.find((t) => t.v === c.tipo)?.t;
+                  const cop = copertura.get(c.id);
+                  const rischio = !!cop && (cop.netto < 0 || !!cop.primoScoperto);
                   return (
-                    <div className="riga" key={c.id}>
-                      <Iniziali c={c} />
-                      <div className="corpo"><div className="titolo">{c.nome}</div><div className="sotto">{det}</div></div>
-                      <div className={`importo num ${v < 0 ? 'bad-text' : ''}`}>{euro(v, true)}</div>
-                    </div>
+                    <Fragment key={c.id}>
+                      <div className="riga" style={cop ? { borderBottom: 0 } : undefined}>
+                        <Iniziali c={c} />
+                        <div className="corpo"><div className="titolo">{c.nome}</div><div className="sotto">{det}</div></div>
+                        <div className={`importo num ${v < 0 || rischio ? 'bad-text' : ''}`}>{euro(v, true)}</div>
+                      </div>
+                      {cop && <DettaglioCopertura c={cop} />}
+                    </Fragment>
                   );
                 })}
               </div>
