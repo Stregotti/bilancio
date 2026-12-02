@@ -10,6 +10,10 @@ import { EditorCategorie } from './Categorie';
 import { ElencoRicorrenti } from './Ricorrenti';
 import { AllineaSaldo } from './AllineaSaldo';
 import { immagineALogo } from '../ui/immagine';
+import { layoutAnno, tuttiIDati } from '../export/layout';
+import { consegnaFile, MIME_XLSX } from '../export/salva';
+import { caricaSuDrive } from '../google/foglio';
+import { tokenValido } from '../google/auth';
 import { DettaglioCopertura, useCopertura } from './Copertura';
 import { Fragment } from 'react';
 import type { Pacchetto } from '../data/store';
@@ -377,11 +381,13 @@ function Dati() {
       <div className="scheda pad small" style={{ fontSize: 13 }}>
         {s.movimenti.filter((m) => !m.eliminato).length} movimenti, {s.conti.length} conti. {s.drive.collegato ? 'Salvati anche sul tuo Google Drive.' : 'Per ora solo su questo telefono: collega Google Drive per salvarli.'}
       </div>
-      <label className="btn pieno largo" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
+      <EsportaExcel />
+      <h2 style={{ marginTop: 8 }}>Altri strumenti</h2>
+      <label className="btn bordo largo" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
         Importa file di avvio
         <input type="file" accept=".json,application/json" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importa(f); }} />
       </label>
-      <button type="button" className="btn bordo largo" onClick={esporta}>Esporta tutto (JSON)</button>
+      <button type="button" className="btn bordo largo" onClick={esporta}>Esporta tutto (JSON, per backup tecnico)</button>
       <button type="button" className="btn bordo largo" disabled={!!s.drive.collegato} style={{ opacity: s.drive.collegato ? 0.5 : 1 }} onClick={async () => {
         if (s.movimenti.length && !confirm('Sostituire tutti i dati con quelli di esempio?')) return;
         await store.sostituisciTutto(datiEsempio()); toast('Dati di esempio caricati'); vai('home');
@@ -393,5 +399,48 @@ function Dati() {
       }}>Cancella tutti i dati</button>
       <p className="small muted" style={{ textAlign: 'center' }}>Versione dell'app: {__DATA_BUILD__} UTC</p>
     </Sottopagina>
+  );
+}
+
+// ---------- Export Excel ----------
+function EsportaExcel() {
+  const s = useStato();
+  const anni = [...new Set(s.movimenti.filter((m) => !m.eliminato).map((m) => Number(m.data.slice(0, 4))))].sort((a, b) => b - a);
+  const [anno, setAnno] = useState(anni[0] ?? new Date().getFullYear());
+  const [lavoro, setLavoro] = useState('');
+  const nomeLayout = `Bilancio_personale_${anno}.xlsx`;
+  const nomeDati = `Bilancio_dati_${oggi()}.xlsx`;
+
+  async function esegui(cosa: 'layout' | 'dati', dove: 'telefono' | 'drive') {
+    setLavoro(`${cosa}-${dove}`);
+    try {
+      await new Promise((r) => setTimeout(r, 30)); // lascia aggiornare lo schermo
+      const dati = cosa === 'layout' ? await layoutAnno(s, anno) : await tuttiIDati(s);
+      const nome = cosa === 'layout' ? nomeLayout : nomeDati;
+      if (dove === 'telefono') await consegnaFile(nome, dati);
+      else { await caricaSuDrive(nome, dati, MIME_XLSX); toast('Salvato in Drive → Bilancio → Export'); }
+    } catch (e) {
+      toast((e as Error).message);
+    } finally { setLavoro(''); }
+  }
+  const drive = !!s.drive.collegato && !!tokenValido();
+  return (
+    <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <b>Esporta in Excel</b>
+      <span className="small muted" style={{ fontSize: 13 }}>Layout del tuo Bilancio personale: un foglio per mese (giorni × voci, TOT, avanzo a budget), più SPESE, ENTRATE, CashFlow e l'elenco dei movimenti. Le formule sono vere.</span>
+      <label className="campo">Anno
+        <select value={anno} onChange={(e) => setAnno(Number(e.target.value))}>{(anni.length ? anni : [anno]).map((a) => <option key={a} value={a}>{a}</option>)}</select>
+      </label>
+      <div className="due">
+        <button type="button" className="btn pieno" disabled={!!lavoro} onClick={() => esegui('layout', 'telefono')}>{lavoro === 'layout-telefono' ? 'Preparo…' : `Scarica ${anno}`}</button>
+        <button type="button" className="btn bordo" disabled={!!lavoro || !drive} onClick={() => esegui('layout', 'drive')} title={drive ? '' : 'Collega o riconnetti Google Drive'}>{lavoro === 'layout-drive' ? 'Salvo…' : 'Salva su Drive'}</button>
+      </div>
+      <span className="small muted" style={{ fontSize: 13 }}>Tutti i dati, dal 2007 a oggi, in un unico file con una scheda per tipo (movimenti, conti, categorie, budget, previsioni, ricorrenti).</span>
+      <div className="due">
+        <button type="button" className="btn" disabled={!!lavoro} onClick={() => esegui('dati', 'telefono')}>{lavoro === 'dati-telefono' ? 'Preparo…' : 'Scarica tutti i dati'}</button>
+        <button type="button" className="btn bordo" disabled={!!lavoro || !drive} onClick={() => esegui('dati', 'drive')}>{lavoro === 'dati-drive' ? 'Salvo…' : 'Salva su Drive'}</button>
+      </div>
+      {s.drive.collegato && <span className="small muted">Ogni mese l'app salva da sola una copia in Drive → Bilancio → Export.</span>}
+    </section>
   );
 }

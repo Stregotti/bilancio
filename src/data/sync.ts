@@ -7,7 +7,7 @@ import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione, Ric
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { COLORI_CONTO } from './defaults';
 import { accedi, esci, googleConfigurato, tokenValido, TokenScaduto } from '../google/auth';
-import { aggiungiRighe, assicuraSchede, creaFoglio, leggiSchede, riscriviScheda, scriviIntervalli, trovaFoglio } from '../google/foglio';
+import { aggiungiRighe, assicuraSchede, caricaSuDrive, creaFoglio, esisteExport, leggiSchede, riscriviScheda, scriviIntervalli, trovaFoglio } from '../google/foglio';
 import {
   SCHEDE, budgetARiga, categoriaValida, contoValido, impostazioniARighe, movimentoARiga, movimentoValido, oggettoARiga,
   previsioneValida, ricorrenteValida, righeAImpostazioni, righeAOggetti, rigaABudget, type NomeScheda, type Nomi, type Valore,
@@ -197,6 +197,7 @@ async function esegui() {
     }, metaFinale);
     await store.inviati(inviando);
     await store.salvaDrive({ ultimaSync: inizio });
+    exportMensile().catch((e) => console.warn('Export mensile non riuscito', e));
     imposta({ fase: 'ok', messaggio: `Sincronizzato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` });
   } catch (e) {
     if (e instanceof TokenScaduto) imposta({ fase: 'serve-accesso', messaggio: e.message });
@@ -221,3 +222,23 @@ function normalizzaConto(c: Conto, i: number): Conto {
 
 // Dati di esempio sul telefono: non devono mai finire sul Drive.
 export const ciSonoDatiEsempio = () => store.get().movimenti.some((m) => m.id.startsWith('es-')) || store.get().conti.some((c) => c.id === 'c-principale');
+
+// Una volta al mese, alla prima sincronizzazione del mese: copia in Excel (layout e tutti i dati) del mese
+// appena chiuso nella cartella Bilancio/Export del Drive.
+async function exportMensile() {
+  const ora = new Date();
+  const chiave = `${ora.getFullYear()}-${String(ora.getMonth() + 1).padStart(2, '0')}`;
+  if (localStorage.getItem('bilancio.exportMensile') === chiave) return;
+  const chiuso = new Date(ora.getFullYear(), ora.getMonth() - 1, 1);
+  const anno = chiuso.getFullYear();
+  const etichetta = `${anno}-${String(chiuso.getMonth() + 1).padStart(2, '0')}`;
+  const { layoutAnno, tuttiIDati } = await import('../export/layout');
+  const { MIME_XLSX } = await import('../export/salva');
+  const s = store.get();
+  if (!s.movimenti.some((m) => m.data.startsWith(etichetta))) { localStorage.setItem('bilancio.exportMensile', chiave); return; }
+  const nomeLayout = `Bilancio_personale_${anno} (fine ${etichetta}).xlsx`;
+  const nomeDati = `Bilancio_dati (fine ${etichetta}).xlsx`;
+  if (!(await esisteExport(nomeLayout))) await caricaSuDrive(nomeLayout, await layoutAnno(s, anno), MIME_XLSX);
+  if (!(await esisteExport(nomeDati))) await caricaSuDrive(nomeDati, await tuttiIDati(s), MIME_XLSX);
+  localStorage.setItem('bilancio.exportMensile', chiave);
+}

@@ -97,3 +97,38 @@ export async function riscriviScheda(id: string, scheda: NomeScheda, intestazion
   await api(`${SHEETS}/${id}/values:batchClear`, { method: 'POST', body: JSON.stringify({ ranges: [scheda] }) });
   await aggiungiRighe(id, scheda, [intestazioni as unknown as Riga, ...righe]);
 }
+
+// ---------- Export su Drive ----------
+async function trovaOCreaCartellaExport(): Promise<string> {
+  const q = encodeURIComponent(`appProperties has { key='bilancio' and value='export' } and trashed=false`);
+  const r = await api<{ files: { id: string }[] }>(`${DRIVE}?q=${q}&fields=files(id)`);
+  if (r.files?.[0]) return r.files[0].id;
+  const padre = await trovaOCreaCartella();
+  const c = await api<{ id: string }>(DRIVE, {
+    method: 'POST',
+    body: JSON.stringify({ name: 'Export', mimeType: 'application/vnd.google-apps.folder', parents: [padre], appProperties: { bilancio: 'export' } }),
+  });
+  return c.id;
+}
+
+export async function esisteExport(nome: string): Promise<boolean> {
+  const cartella = await trovaOCreaCartellaExport();
+  const q = encodeURIComponent(`'${cartella}' in parents and name='${nome.replace(/'/g, "\\'")}' and trashed=false`);
+  const r = await api<{ files: { id: string }[] }>(`${DRIVE}?q=${q}&fields=files(id)`);
+  return (r.files?.length ?? 0) > 0;
+}
+
+// Carica un file (es. l'export .xlsx) nella cartella Bilancio/Export del Drive.
+export async function caricaSuDrive(nome: string, dati: Uint8Array, mime: string): Promise<string> {
+  const cartella = await trovaOCreaCartellaExport();
+  const confine = `bilancio${Date.now()}`;
+  const meta = JSON.stringify({ name: nome, parents: [cartella] });
+  const inizio = new TextEncoder().encode(`--${confine}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${confine}\r\nContent-Type: ${mime}\r\n\r\n`);
+  const fine = new TextEncoder().encode(`\r\n--${confine}--`);
+  const corpo = new Uint8Array(inizio.length + dati.length + fine.length);
+  corpo.set(inizio, 0); corpo.set(dati, inizio.length); corpo.set(fine, inizio.length + dati.length);
+  const r = await api<{ id: string; webViewLink: string }>('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink', {
+    method: 'POST', body: corpo, headers: { 'Content-Type': `multipart/related; boundary=${confine}` },
+  });
+  return r.webViewLink;
+}
