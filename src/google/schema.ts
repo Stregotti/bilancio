@@ -20,7 +20,7 @@ export const COLONNE_CATEGORIE = ['id', 'tipo', 'macro', 'nome', 'voceCashFlow',
 export const MESI_COLONNE = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 export const COLONNE_BUDGET = ['id', 'anno', 'livello', 'chiave', ...MESI_COLONNE] as const;
 export const COLONNE_IMPOSTAZIONI = ['chiave', 'valore'] as const;
-export const COLONNE_PREVISIONI = ['id', 'periodo', 'voce', 'importo'] as const;
+export const COLONNE_PREVISIONI = ['id', 'periodo', 'voce', 'importo', 'data', 'nota'] as const;
 
 export const SCHEDE = {
   Movimenti: COLONNE_MOVIMENTI as readonly string[],
@@ -45,6 +45,7 @@ function cella(v: unknown, col: string): unknown {
   }
   if (BOOLEANI.has(col)) return v === true || v === 'TRUE' || v === 'true' || v === 'VERO' || v === 1;
   if (col === 'data' || col === 'dataSaldoIniziale') return dataTesto(v);
+  if (col === 'periodo') return typeof v === 'number' ? dataTesto(v).slice(0, 7) : String(v).slice(0, 7);
   return String(v);
 }
 

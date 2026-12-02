@@ -108,7 +108,13 @@ async function esegui() {
       if ((e as Error).message.includes('404')) { await store.salvaDrive({ foglioId: undefined, link: undefined }); throw new Error('Il foglio su Drive non si trova più: riprova per crearne uno nuovo'); }
       throw e;
     }
-    const intestazioni = (n: NomeScheda) => (remoto[n][0]?.length ? remoto[n][0].map((h) => String(h)) : [...SCHEDE[n]]);
+    // Intestazioni del foglio; se una versione nuova dell'app ha aggiunto colonne, le accodo.
+    const intestazioni = (n: NomeScheda) => {
+      const presenti = remoto[n][0]?.length ? remoto[n][0].map((h) => String(h)) : [];
+      return presenti.length ? [...presenti, ...SCHEDE[n].filter((c) => !presenti.includes(c))] : [...SCHEDE[n]];
+    };
+    const daEstendere = nomi.filter((n) => remoto[n][0]?.length && intestazioni(n).length > remoto[n][0].length);
+    await scriviIntervalli(foglioId, daEstendere.map((n) => ({ range: `${n}!A1`, values: [intestazioni(n)] })));
 
     const locale = store.get();
     const inviando = [...locale.daInviare];

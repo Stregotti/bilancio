@@ -11,13 +11,14 @@ export function EditorCategorie() {
   const [aperta, setAperta] = useState<Categoria | null>(null);
   const cat = s.categorie.filter((c) => c.tipo === tipo).sort((a, b) => a.ordine - b.ordine);
   const macro = [...new Set(cat.map((c) => c.macro))];
+  const voci = [...new Set(cat.map((c) => c.voceCashFlow).filter((v): v is string => !!v))];
 
   async function salva(c: Categoria) {
     const nome = c.nome.trim(), m = c.macro.trim();
     if (!nome || !m) return toast('Nome e macro-categoria sono obbligatori');
     if (s.categorie.some((x) => x.id !== c.id && x.tipo === c.tipo && x.nome.toLowerCase() === nome.toLowerCase() && x.attiva)) return toast('Esiste già una voce con questo nome');
     const altre = s.categorie.filter((x) => x.id !== c.id);
-    await store.salvaCategorie([...altre, { ...c, nome, macro: m }]);
+    await store.salvaCategorie([...altre, { ...c, nome, macro: m, voceCashFlow: c.voceCashFlow?.trim() || undefined }]);
     toast('Categoria salvata');
     setAperta(null);
   }
@@ -35,6 +36,11 @@ export function EditorCategorie() {
           <datalist id="elenco-macro">{macro.map((m) => <option key={m} value={m} />)}</datalist>
         </label>
         <p className="small muted" style={{ margin: 0 }}>Scrivi un nome nuovo per creare una nuova macro-categoria.</p>
+        <label className="campo">Voce di Cash Flow
+          <input list="elenco-voci" value={aperta.voceCashFlow ?? ''} onChange={(e) => setAperta({ ...aperta, voceCashFlow: e.target.value })} placeholder={aperta.tipo === 'entrata' ? 'Altre entrate' : 'Altre spese'} />
+          <datalist id="elenco-voci">{voci.map((v) => <option key={v} value={v} />)}</datalist>
+        </label>
+        <p className="small muted" style={{ margin: 0 }}>La riga del Cash Flow in cui finisce questa voce. Un nome nuovo crea una riga nuova.</p>
         {esiste && <p className="small muted" style={{ margin: 0 }}>Usata in {usi} movimenti: rinominarla aggiorna anche quelli.</p>}
         <button type="button" className="btn pieno largo" onClick={() => salva(aperta)}>Salva</button>
         {esiste && (
@@ -56,7 +62,7 @@ export function EditorCategorie() {
           <div className="scheda">
             {cat.filter((c) => c.macro === m).map((c) => (
               <button type="button" key={c.id} className="riga" onClick={() => setAperta(c)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left', opacity: c.attiva ? 1 : 0.5 }}>
-                <div className="corpo"><div className="titolo">{c.nome}{c.attiva ? '' : ' (disattivata)'}</div></div>
+                <div className="corpo"><div className="titolo">{c.nome}{c.attiva ? '' : ' (disattivata)'}</div>{c.voceCashFlow && <div className="sotto">Cash Flow: {c.voceCashFlow}</div>}</div>
               </button>
             ))}
           </div>

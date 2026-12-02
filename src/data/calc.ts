@@ -202,10 +202,16 @@ export interface RigaCashFlow { voce: string; previsto: number; consuntivo: numb
 export interface CashFlow {
   entrate: RigaCashFlow[];
   uscite: RigaCashFlow[];
-  cassaIniziale: number | null; // null se il periodo è prima dei saldi di apertura
+  // Cassa = conti "Nel Cash Flow" al netto delle carte che vi verranno addebitate (come la cella Q21 dell'Excel).
+  contiIniziale: number | null; // saldo dei conti (null se il periodo è prima dei saldi di apertura)
+  carteIniziale: number | null; // debito delle carte da addebitare su quei conti
+  cassaIniziale: number | null; // conti − carte
+  contiFinale: number | null;
+  carteFinale: number | null;
   cassaFinale: number | null; // effettiva (a oggi, se il periodo è in corso)
-  altriMovimenti: number | null; // carte non ancora addebitate, giroconti verso conti non liquidi, ecc.
+  altriMovimenti: number | null; // giroconti verso conti non liquidi e altre differenze
   totali: { entrateP: number; entrateC: number; usciteP: number; usciteC: number };
+  previsioni: Previsione[]; // del periodo, con note e date
 }
 
 // Ordine delle voci: come compaiono nelle categorie.
@@ -215,6 +221,12 @@ export function vociCashFlow(categorie: Categoria[]) {
   const uscite = [...new Set(ord.filter((c) => c.tipo === 'spesa').map((c) => c.voceCashFlow || 'Altre spese')), VOCE_CONTRIBUTI, VOCE_COMUNI];
   return { entrate, uscite };
 }
+
+const carteSu = (conti: Conto[], liquidi: Conto[]) => {
+  const ids = new Set(liquidi.map((c) => c.id));
+  return conti.filter((c) => c.tipo === 'carta' && c.contoAddebitoId && ids.has(c.contoAddebitoId));
+};
+const debitoCarte = (carte: Conto[], movimenti: Movimento[], finoA: string) => carte.reduce((t, c) => t + Math.max(0, -saldoConto(c, movimenti, finoA)), 0);
 
 export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categoria[], conti: Conto[], previsioni: Previsione[], oggiIso: string): CashFlow {
   const voceDi = new Map(categorie.map((c) => [c.id, c.voceCashFlow || (c.tipo === 'entrata' ? 'Altre entrate' : 'Altre spese')]));
@@ -229,28 +241,66 @@ export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categori
     } else if (m.causale === 'contributo_famiglia') add(VOCE_CONTRIBUTI, m.importo);
   }
   const k = chiavePeriodo(p);
-  const prev = new Map(previsioni.filter((x) => x.periodo === k).map((x) => [x.voce, x.importo]));
-  const righe = (voci: string[]) => {
-    const extra = [...new Set([...cons.keys(), ...prev.keys()])].filter((v) => !ve.includes(v) && !vu.includes(v));
-    return voci.concat(voci === ve ? [] : extra)
+  const delPeriodo = previsioni.filter((x) => x.periodo === k);
+  const prev = new Map(delPeriodo.map((x) => [x.voce, x.importo]));
+  const righe = (voci: string[], entrata: boolean) => {
+    const extra = entrata ? [] : [...new Set([...cons.keys(), ...prev.keys()])].filter((v) => !ve.includes(v) && !vu.includes(v));
+    return voci.concat(extra)
       .map((voce) => ({ voce, previsto: prev.get(voce) ?? 0, consuntivo: Math.round((cons.get(voce) ?? 0) * 100) / 100 }))
       .filter((r) => r.previsto !== 0 || r.consuntivo !== 0);
   };
-  const entrate = righe(ve), uscite = righe(vu);
+  const entrate = righe(ve, true), uscite = righe(vu, false);
   const somma = (r: RigaCashFlow[], c: 'previsto' | 'consuntivo') => r.reduce((t, x) => t + x[c], 0);
   const totali = { entrateP: somma(entrate, 'previsto'), entrateC: somma(entrate, 'consuntivo'), usciteP: somma(uscite, 'previsto'), usciteC: somma(uscite, 'consuntivo') };
 
   const liquidi = conti.filter((c) => c.liquidita);
-  const apertura = liquidi.reduce((max, c) => (c.dataSaldoIniziale > max ? c.dataSaldoIniziale : max), '');
-  let cassaIniziale: number | null = null, cassaFinale: number | null = null, altriMovimenti: number | null = null;
+  const carte = carteSu(conti, liquidi);
+  const apertura = [...liquidi, ...carte].reduce((max, c) => (c.dataSaldoIniziale > max ? c.dataSaldoIniziale : max), '');
+  const out: CashFlow = { entrate, uscite, contiIniziale: null, carteIniziale: null, cassaIniziale: null, contiFinale: null, carteFinale: null, cassaFinale: null, altriMovimenti: null, totali, previsioni: delPeriodo };
   if (liquidi.length && p.inizio >= apertura) {
-    const fine = p.fine < oggiIso ? p.fine : piuUnGiorno(oggiIso);
-    // Periodo futuro: la cassa di partenza prevista è quella di oggi.
-    cassaIniziale = liquidi.reduce((t, c) => t + saldoConto(c, movimenti, p.inizio <= oggiIso ? p.inizio : piuUnGiorno(oggiIso)), 0);
+    // Periodo futuro: la previsione parte dalla situazione di oggi.
+    const da = p.inizio <= oggiIso ? p.inizio : piuUnGiorno(oggiIso);
+    out.contiIniziale = liquidi.reduce((t, c) => t + saldoConto(c, movimenti, da), 0);
+    out.carteIniziale = debitoCarte(carte, movimenti, da);
+    out.cassaIniziale = out.contiIniziale - out.carteIniziale;
     if (p.inizio <= oggiIso) {
-      cassaFinale = liquidi.reduce((t, c) => t + saldoConto(c, movimenti, fine), 0);
-      altriMovimenti = Math.round((cassaFinale - cassaIniziale - totali.entrateC + totali.usciteC) * 100) / 100;
+      const fine = p.fine < oggiIso ? p.fine : piuUnGiorno(oggiIso);
+      out.contiFinale = liquidi.reduce((t, c) => t + saldoConto(c, movimenti, fine), 0);
+      out.carteFinale = debitoCarte(carte, movimenti, fine);
+      out.cassaFinale = out.contiFinale - out.carteFinale;
+      out.altriMovimenti = Math.round((out.cassaFinale - out.cassaIniziale - totali.entrateC + totali.usciteC) * 100) / 100;
     }
   }
-  return { entrate, uscite, cassaIniziale, cassaFinale, altriMovimenti, totali };
+  return out;
+}
+
+// Andamento previsto del saldo dei conti da oggi alla fine del periodo: addebiti delle carte (automatici)
+// e previsioni con una data. Lo stipendio senza data si considera accreditato il primo giorno del suo periodo.
+export interface EventoCassa { data: string; descrizione: string; importo: number; saldo: number; carta?: boolean }
+export function andamentoCassa(p: Periodo, conti: Conto[], movimenti: Movimento[], previsioni: Previsione[], oggiIso: string, categorie: Categoria[], giornoInizio: number) {
+  if (p.fine <= oggiIso) return null;
+  const liquidi = conti.filter((c) => c.liquidita);
+  if (!liquidi.length) return null;
+  const eventi: Omit<EventoCassa, 'saldo'>[] = [];
+  for (const c of carteSu(conti, liquidi)) {
+    let rif = oggiIso;
+    for (let i = 0; i < 3; i++) {
+      const a = prossimoAddebito(c, movimenti, rif);
+      if (!a || a.data >= p.fine) break;
+      if (a.importo > 0 && i === 0) eventi.push({ data: a.data, descrizione: `Addebito ${c.nome}${a.stimato ? ' (stima)' : ''}`, importo: -a.importo, carta: true });
+      rif = piuUnGiorno(a.data);
+    }
+  }
+  const entrata = new Set(vociCashFlow(categorie).entrate);
+  for (const x of previsioni) {
+    const data = x.data ?? (x.voce === 'Stipendio' ? periodo(Number(x.periodo.slice(0, 4)), Number(x.periodo.slice(5, 7)) - 1, giornoInizio).inizio : undefined);
+    if (!data || data < oggiIso || data >= p.fine) continue;
+    eventi.push({ data, descrizione: x.nota ? `${x.voce} · ${x.nota}` : x.voce, importo: entrata.has(x.voce) ? x.importo : -x.importo });
+  }
+  eventi.sort((a, b) => a.data.localeCompare(b.data) || a.importo - b.importo);
+  let saldo = liquidi.reduce((t, c) => t + saldoConto(c, movimenti, piuUnGiorno(oggiIso)), 0);
+  const iniziale = saldo;
+  const conSaldo = eventi.map((e) => { saldo += e.importo; return { ...e, saldo: Math.round(saldo * 100) / 100 }; });
+  const minimo = conSaldo.reduce<EventoCassa | null>((m, e) => (!m || e.saldo < m.saldo ? e : m), null);
+  return { iniziale, eventi: conSaldo, minimo };
 }

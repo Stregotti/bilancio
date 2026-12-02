@@ -67,6 +67,8 @@ export interface Previsione {
   periodo: string; // AAAA-MM del mese in cui inizia il periodo
   voce: string; // voce di Cash Flow
   importo: number;
+  nota?: string; // perché questo importo (es. "premio assicurazione casa")
+  data?: string; // AAAA-MM-GG prevista, se nota (es. tredicesima il 20 dicembre)
 }
 
 export interface Impostazioni {

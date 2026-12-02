@@ -2,7 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
-import { categorieDefault } from './defaults';
+import { CATEGORIE_NUOVE, categorieDefault } from './defaults';
 
 export interface Pacchetto {
   formato: 'bilancio-avvio';
@@ -101,6 +101,17 @@ class Store {
       categorie = categorieDefault();
       await this.kvSet('categorie', categorie);
     }
+    const migrazioni = (await this.kvGet<string[]>('migrazioni')) ?? [];
+    const daAggiungere = CATEGORIE_NUOVE.filter((c) => !migrazioni.includes(c.id) && !categorie!.some((x) => x.id === c.id || (x.tipo === c.tipo && x.nome.toLowerCase() === c.nome.toLowerCase())));
+    if (daAggiungere.length) {
+      // Subito dopo la prima voce di entrata ("Paga lavoro").
+      const primaEntrata = categorie.filter((c) => c.tipo === 'entrata').sort((a, b) => a.ordine - b.ordine)[0];
+      categorie = [...categorie, ...daAggiungere.map((c) => ({ ...c, ordine: (primaEntrata?.ordine ?? 0) + 0.5 }))];
+      await this.kvSet('categorie', categorie);
+      const meta = { ...((await this.kvGet<Meta>('meta')) ?? {}), categorie: new Date().toISOString() };
+      await this.kvSet('meta', meta);
+    }
+    await this.kvSet('migrazioni', [...new Set([...migrazioni, ...CATEGORIE_NUOVE.map((c) => c.id)])]);
     this.imposta({
       pronto: true,
       movimenti,
@@ -249,7 +260,10 @@ class Store {
       const nuove = new Set(p.categorie.map((c) => c.id));
       const usate = new Set(this.stato.movimenti.map((m) => m.categoriaId).filter(Boolean));
       const tenute = this.stato.categorie.filter((c) => !nuove.has(c.id) && usate.has(c.id)).map((c) => ({ ...c, attiva: false, ordine: 10000 + c.ordine }));
-      await this.salvaCategorie([...p.categorie, ...tenute]);
+      // Le categorie introdotte dall'app (es. Tredicesima) restano anche se il file non le contiene.
+      const nuoveApp = CATEGORIE_NUOVE.filter((c) => !p.categorie!.some((x) => x.id === c.id || (x.tipo === c.tipo && x.nome.toLowerCase() === c.nome.toLowerCase())))
+        .map((c) => ({ ...c, ordine: (p.categorie!.find((x) => x.tipo === c.tipo)?.ordine ?? 0) + 0.5 }));
+      await this.salvaCategorie([...p.categorie, ...nuoveApp, ...tenute.filter((t) => !nuoveApp.some((n) => n.id === t.id))]);
     }
     if (p.budget?.length) await this.salvaBudget(p.budget);
     if (p.previsioni?.length) await this.salvaPrevisioni(p.previsioni);

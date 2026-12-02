@@ -12,7 +12,7 @@ const SPESE: Record<string, string[]> = {
   Altre: ['Cancelleria', 'Giornali', 'Beneficenza', 'Finanziamenti', 'Assicurazioni', 'Trading', 'Lotterie', 'Ammanchi'],
 };
 
-const ENTRATE = ['Paga lavoro', 'Trasferte', 'Rimborsi lavoro', 'Bonus / Premi', 'Consulting Calls', 'Rimborsi fiscali', 'Mance', 'Altri redditi', 'Proventi finanziari'];
+const ENTRATE = ['Paga lavoro', 'Tredicesima', 'Trasferte', 'Rimborsi lavoro', 'Bonus / Premi', 'Consulting Calls', 'Rimborsi fiscali', 'Mance', 'Altri redditi', 'Proventi finanziari'];
 
 // Voce di Cash Flow per macro-categoria (personalizzabile in seguito per singola voce).
 const CASHFLOW: Record<string, string> = {
@@ -32,10 +32,15 @@ export function categorieDefault(): Categoria[] {
     }
   }
   for (const nome of ENTRATE) {
-    const voce = nome === 'Paga lavoro' ? 'Stipendio' : nome === 'Bonus / Premi' ? 'Bonus / premi' : nome.startsWith('Rimborsi') ? 'Rimborsi' : 'Altre entrate';
+    const voce = nome === 'Paga lavoro' ? 'Stipendio' : nome === 'Tredicesima' ? 'Tredicesima' : nome === 'Bonus / Premi' ? 'Bonus / premi' : nome.startsWith('Rimborsi') ? 'Rimborsi' : 'Altre entrate';
     out.push({ id: `e-${slug(nome)}`, tipo: 'entrata', macro: 'Entrate', nome, voceCashFlow: voce, attiva: true, ordine: ordine++ });
   }
   return out;
 }
 
 export const COLORI_CONTO = ['#0E5E5A', '#3B4A9C', '#8A5300', '#7A3E8E', '#1F6FB2', '#4F6B2B', '#9C3B3B', '#5B6169'];
+
+// Categorie aggiunte in versioni successive dell'app: inserite una volta nei dati esistenti.
+export const CATEGORIE_NUOVE: Categoria[] = [
+  { id: 'e-tredicesima', tipo: 'entrata', macro: 'Entrate', nome: 'Tredicesima', voceCashFlow: 'Tredicesima', attiva: true, ordine: -1 },
+];
