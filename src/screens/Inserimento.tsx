@@ -1,0 +1,200 @@
+import { useMemo, useState } from 'react';
+import { store, useStato } from '../data/store';
+import type { Movimento, TipoMovimento } from '../data/types';
+import { euro, oggi } from '../data/calc';
+import { Icona, Selettore, toast, vai } from '../ui/comuni';
+
+const CAUSALI: { v: NonNullable<Movimento['causale']>; t: string }[] = [
+  { v: 'contributo_famiglia', t: 'Contributo Famiglia' },
+  { v: 'addebito_carta', t: 'Addebito carta' },
+  { v: 'prelievo', t: 'Prelievo contanti' },
+  { v: 'altro', t: 'Tra conti' },
+];
+
+export function Inserimento({ id }: { id?: string | null }) {
+  const s = useStato();
+  const esistente = id ? s.movimenti.find((m) => m.id === id) : undefined;
+  const conti = s.conti.filter((c) => c.attivo);
+  const predefinito = s.impostazioni.contoPredefinitoId && conti.some((c) => c.id === s.impostazioni.contoPredefinitoId) ? s.impostazioni.contoPredefinitoId : conti[0]?.id ?? '';
+
+  const [tipo, setTipo] = useState<TipoMovimento>(esistente?.tipo ?? 'spesa');
+  const [cifre, setCifre] = useState(esistente ? String(Math.round(Math.abs(esistente.importo) * 100)) : '');
+  const [rettifica, setRettifica] = useState((esistente?.importo ?? 0) < 0);
+  const [data, setData] = useState(esistente?.data ?? oggi());
+  const [contoId, setContoId] = useState(esistente?.contoId ?? predefinito);
+  const [contoDestId, setContoDestId] = useState(esistente?.contoDestId ?? '');
+  const [categoriaId, setCategoriaId] = useState(esistente?.categoriaId ?? '');
+  const [causale, setCausale] = useState<Movimento['causale']>(esistente?.causale ?? 'contributo_famiglia');
+  const [descrizione, setDescrizione] = useState(esistente?.descrizione ?? '');
+  const [comune, setComune] = useState(esistente?.comune ?? false);
+  const [quota, setQuota] = useState(esistente?.quotaComune ?? 1);
+  const [tutte, setTutte] = useState(false);
+
+  const importo = parseInt(cifre || '0', 10) / 100;
+  const categorieTipo = s.categorie.filter((c) => c.attiva && c.tipo === (tipo === 'entrata' ? 'entrata' : 'spesa'));
+
+  // "Più usate": le categorie più frequenti negli ultimi movimenti di questo tipo.
+  const piuUsate = useMemo(() => {
+    const conta = new Map<string, number>();
+    s.movimenti.filter((m) => !m.eliminato && m.tipo === tipo && m.categoriaId).slice(-400).forEach((m) => conta.set(m.categoriaId!, (conta.get(m.categoriaId!) ?? 0) + 1));
+    const ordinate = [...conta.entries()].sort((a, b) => b[1] - a[1]).map(([cid]) => cid);
+    const base = tipo === 'spesa' ? ['s-alimentari', 's-cene', 's-carburante', 's-uscite', 's-non-alimentari', 's-pranzi-di-lavoro', 's-spese-mediche', 's-regali'] : ['e-paga-lavoro', 'e-consulting-calls', 'e-bonus-premi', 'e-rimborsi-lavoro', 'e-rimborsi-fiscali', 'e-altri-redditi'];
+    const ids = [...new Set([...ordinate, ...base])].filter((x) => categorieTipo.some((c) => c.id === x)).slice(0, 8);
+    if (categoriaId && !ids.includes(categoriaId)) ids.unshift(categoriaId);
+    return ids.map((x) => categorieTipo.find((c) => c.id === x)!).filter(Boolean);
+  }, [s.movimenti, tipo, categorieTipo.length, categoriaId]);
+
+  const premi = (k: string) => {
+    if (k === '⌫') setCifre(cifre.slice(0, -1));
+    else setCifre((cifre + k).replace(/^0+/, '').slice(0, 9));
+  };
+
+  const cambiaTipo = (t: TipoMovimento) => { setTipo(t); setCategoriaId(''); setTutte(false); };
+
+  async function salva(nuova: boolean) {
+    if (importo <= 0) return toast('Inserisci un importo');
+    if (!contoId) return toast('Scegli il conto');
+    if (tipo === 'giroconto' && (!contoDestId || contoDestId === contoId)) return toast('Scegli il conto di destinazione');
+    if (tipo !== 'giroconto' && !categoriaId) return toast('Scegli la categoria');
+    await store.salvaMovimento({
+      id: esistente?.id,
+      creatoIl: esistente?.creatoIl,
+      tipo, data, contoId,
+      importo: tipo === 'spesa' && rettifica ? -importo : importo,
+      contoDestId: tipo === 'giroconto' ? contoDestId : undefined,
+      causale: tipo === 'giroconto' ? causale : undefined,
+      categoriaId: tipo !== 'giroconto' ? categoriaId : undefined,
+      descrizione: descrizione.trim() || undefined,
+      comune: tipo === 'spesa' && comune ? true : undefined,
+      quotaComune: tipo === 'spesa' && comune ? quota : undefined,
+      statoComune: tipo === 'spesa' && comune ? esistente?.statoComune ?? 'da_rimborsare' : undefined,
+    });
+    if (contoId !== s.impostazioni.contoPredefinitoId && tipo === 'spesa') store.salvaImpostazioni({ contoPredefinitoId: contoId });
+    toast(esistente ? 'Movimento aggiornato' : 'Movimento salvato');
+    if (nuova) { setCifre(''); setDescrizione(''); setComune(false); setRettifica(false); setCategoriaId(''); }
+    else history.length > 1 ? history.back() : vai('home');
+  }
+
+  async function elimina() {
+    if (!esistente || !confirm('Eliminare questo movimento?')) return;
+    await store.eliminaMovimento(esistente.id);
+    toast('Movimento eliminato');
+    history.back();
+  }
+
+  const segno = tipo === 'spesa' ? (rettifica ? '+ ' : '− ') : tipo === 'entrata' ? '+ ' : '';
+  const macroOrdinate = [...new Set(categorieTipo.map((c) => c.macro))];
+
+  if (conti.length === 0) {
+    return (
+      <main className="pagina" style={{ paddingTop: 40 }}>
+        <h2>Prima aggiungi un conto</h2>
+        <p className="muted">Ogni movimento esce da un conto o entra in un conto: aggiungi almeno il tuo conto corrente principale.</p>
+        <button type="button" className="btn pieno largo" onClick={() => vai('altro/conti')}>Aggiungi un conto</button>
+        <button type="button" className="btn bordo largo" onClick={() => vai('home')}>Indietro</button>
+      </main>
+    );
+  }
+
+  return (
+    <div className="app">
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(8px + env(safe-area-inset-top, 0px)) 12px 0 8px' }}>
+        <button type="button" className="icona-btn" aria-label="Chiudi" onClick={() => (history.length > 1 ? history.back() : vai('home'))}><Icona nome="chiudi" /></button>
+        <b style={{ fontSize: 15 }}>{esistente ? 'Modifica movimento' : 'Nuovo movimento'} · Personale</b>
+        {esistente ? <button type="button" className="icona-btn" aria-label="Elimina" onClick={elimina} style={{ color: 'var(--bad-text)' }}><Icona nome="cestino" /></button> : <span style={{ width: 44 }} />}
+      </header>
+
+      <main className="pagina" style={{ paddingBottom: 0, gap: 14 }}>
+        <Selettore etichetta="Tipo di movimento" valore={tipo} onCambia={cambiaTipo}
+          valori={[{ v: 'spesa', t: 'Spesa' }, { v: 'entrata', t: 'Entrata' }, { v: 'giroconto', t: 'Giroconto' }]} />
+
+        <div>
+          <div className="importo-grande num" style={{ color: tipo === 'entrata' || rettifica ? 'var(--ok)' : undefined }} aria-live="polite">
+            {segno}{euro(importo, true)}
+          </div>
+          <div className="due" style={{ marginTop: 8 }}>
+            <label className="campo"><span className="small">Data</span>
+              <input type="date" value={data} onChange={(e) => setData(e.target.value)} />
+            </label>
+            <label className="campo"><span className="small">{tipo === 'giroconto' ? 'Da' : 'Conto'}</span>
+              <select value={contoId} onChange={(e) => setContoId(e.target.value)}>
+                {conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              </select>
+            </label>
+          </div>
+        </div>
+
+        {tipo === 'giroconto' ? (
+          <>
+            <label className="campo">A
+              <select value={contoDestId} onChange={(e) => setContoDestId(e.target.value)}>
+                <option value="">Scegli il conto di destinazione</option>
+                {conti.filter((c) => c.id !== contoId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              </select>
+            </label>
+            <div className="chips" role="group" aria-label="Causale">
+              {CAUSALI.map((c) => <button key={c.v} type="button" className="chip" aria-pressed={causale === c.v} onClick={() => setCausale(c.v)}>{c.t}</button>)}
+            </div>
+          </>
+        ) : (
+          <div className="sezione" style={{ gap: 8 }}>
+            <div className="sezione-titolo">
+              <span className="small muted" style={{ fontWeight: 600, fontSize: 13 }}>{tutte ? 'Tutte le categorie' : 'Più usate'}</span>
+              <button type="button" className="link" onClick={() => setTutte(!tutte)}>{tutte ? 'Solo le più usate' : 'Tutte le categorie'}</button>
+            </div>
+            {!tutte ? (
+              <div className="chips">
+                {piuUsate.map((c) => <button key={c.id} type="button" className="chip" aria-pressed={categoriaId === c.id} onClick={() => setCategoriaId(c.id)}>{c.nome}</button>)}
+              </div>
+            ) : (
+              macroOrdinate.map((macro) => (
+                <div key={macro} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div className="small muted" style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>{macro}</div>
+                  <div className="chips">
+                    {categorieTipo.filter((c) => c.macro === macro).map((c) => (
+                      <button key={c.id} type="button" className="chip" aria-pressed={categoriaId === c.id} onClick={() => { setCategoriaId(c.id); setTutte(false); }}>{c.nome}</button>
+                    ))}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        <label className="campo">Descrizione
+          <input type="text" value={descrizione} placeholder={tipo === 'spesa' ? 'Es. supermercato, ristorante…' : 'Facoltativa'} onChange={(e) => setDescrizione(e.target.value)} />
+        </label>
+
+        {tipo === 'spesa' && (
+          <>
+            <div className="due">
+              <button type="button" className="interruttore" aria-pressed={rettifica} onClick={() => setRettifica(!rettifica)}><span className="traccia" />Rettifica</button>
+              <button type="button" className="interruttore" aria-pressed={comune} onClick={() => setComune(!comune)}><span className="traccia" />Spesa comune</button>
+            </div>
+            {comune && (
+              <div className="avviso-famiglia">
+                <div>Non conta come spesa personale: resta un credito verso la Famiglia fino al rimborso. (La scrittura automatica nella contabilità di Famiglia arriva con la fase 1c.)</div>
+                <div className="chips">
+                  {[1, 0.5].map((q) => <button key={q} type="button" className="chip" aria-pressed={quota === q} onClick={() => setQuota(q)}>{q * 100}%</button>)}
+                </div>
+              </div>
+            )}
+            {rettifica && <div className="small muted">Rettifica: l'importo riduce la spesa di questa categoria (rimborsi, resi, ammanchi recuperati).</div>}
+          </>
+        )}
+
+        <div className="piede-inserimento">
+          <div className="tastierino">
+            {['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', '⌫'].map((k) => (
+              <button key={k} type="button" aria-label={k === '⌫' ? 'Cancella' : k} onClick={() => premi(k)}>{k}</button>
+            ))}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: esistente ? '1fr' : '1fr 2fr', gap: 8 }}>
+            {!esistente && <button type="button" className="btn bordo" style={{ height: 52 }} onClick={() => salva(true)}>Salva e nuova</button>}
+            <button type="button" className="btn pieno" style={{ height: 52, fontSize: 16 }} onClick={() => salva(false)}>Salva</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}

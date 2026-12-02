@@ -1,0 +1,151 @@
+// Calcoli: periodi contabili, saldi, Conto Economico, budget (specifiche, sezione 4).
+import type { Budget, Categoria, Conto, Impostazioni, Movimento } from './types';
+
+// ---------- Date ----------
+const pad = (n: number) => String(n).padStart(2, '0');
+export const daIso = (s: string) => { const [a, m, g] = s.split('-').map(Number); return new Date(a, m - 1, g); };
+export const isoData = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const oggi = () => isoData(new Date());
+export const ultimoGiorno = (anno: number, mese0: number) => new Date(anno, mese0 + 1, 0).getDate();
+const dataDi = (anno: number, mese0: number, giorno: number) => {
+  const d = new Date(anno, mese0, 1);
+  return isoData(new Date(d.getFullYear(), d.getMonth(), Math.min(giorno, ultimoGiorno(d.getFullYear(), d.getMonth()))));
+};
+
+export const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+export const MESI_BREVI = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+const maiuscola = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+export interface Periodo {
+  anno: number;
+  mese: number; // 0–11, mese in cui il periodo inizia (e da cui prende il nome)
+  inizio: string; // incluso
+  fine: string; // escluso
+  etichetta: string; // "Dicembre 2026"
+  intervallo: string; // "5 dic – 4 gen" oppure "1 – 31 dic"
+}
+
+// Periodo che inizia il giorno `giornoInizio` del mese (31 = ultimo giorno del mese).
+export function periodo(anno: number, mese0: number, giornoInizio: number): Periodo {
+  const d = new Date(anno, mese0, 1);
+  const a = d.getFullYear(), m = d.getMonth();
+  const inizio = dataDi(a, m, giornoInizio);
+  const fine = dataDi(a, m + 1, giornoInizio);
+  const ultimo = daIso(fine);
+  ultimo.setDate(ultimo.getDate() - 1);
+  const i = daIso(inizio);
+  const intervallo = i.getMonth() === ultimo.getMonth()
+    ? `${i.getDate()} – ${ultimo.getDate()} ${MESI_BREVI[i.getMonth()]}`
+    : `${i.getDate()} ${MESI_BREVI[i.getMonth()]} – ${ultimo.getDate()} ${MESI_BREVI[ultimo.getMonth()]}`;
+  return { anno: a, mese: m, inizio, fine, etichetta: `${maiuscola(MESI[m])} ${a}`, intervallo };
+}
+
+export function periodoDi(dataIso: string, giornoInizio: number): Periodo {
+  const [a, m] = dataIso.split('-').map(Number);
+  const corrente = periodo(a, m - 1, giornoInizio);
+  return dataIso < corrente.inizio ? periodo(a, m - 2, giornoInizio) : corrente;
+}
+
+export const spostaPeriodo = (p: Periodo, delta: number, giornoInizio: number) => periodo(p.anno, p.mese + delta, giornoInizio);
+
+// Il Conto Economico usa il mese solare, salvo l'interruttore in Impostazioni.
+export const giornoInizioPml = (imp: Impostazioni) => (imp.pmlUsaPeriodo ? imp.giornoInizioPeriodo : 1);
+
+export const nelPeriodo = (movimenti: Movimento[], p: { inizio: string; fine: string }) =>
+  movimenti.filter((m) => !m.eliminato && m.data >= p.inizio && m.data < p.fine);
+
+// ---------- Importi ----------
+const fmt0 = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
+const fmt2 = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function euro(n: number, decimali: boolean | 'auto' = 'auto') {
+  const usa2 = decimali === true || (decimali === 'auto' && Math.round(n * 100) % 100 !== 0);
+  const s = (usa2 ? fmt2 : fmt0).format(Math.abs(n));
+  return `${n < -0.004 ? '−' : ''}${s} €`;
+}
+export const euroSegno = (n: number) => `${n > 0.004 ? '+' : ''}${euro(n)}`;
+
+// Quota personale di una spesa (una spesa comune pesa solo per la parte non comune).
+export const quotaPersonale = (m: Movimento) => (m.comune ? 1 - (m.quotaComune ?? 1) : 1);
+
+// ---------- Saldi ----------
+export function saldoConto(conto: Conto, movimenti: Movimento[], finoA?: string) {
+  let s = conto.saldoIniziale;
+  for (const m of movimenti) {
+    if (m.eliminato || m.data < conto.dataSaldoIniziale || (finoA && m.data >= finoA)) continue;
+    if (m.tipo === 'entrata' && m.contoId === conto.id) s += m.importo;
+    else if (m.tipo === 'spesa' && m.contoId === conto.id) s -= m.importo;
+    else if (m.tipo === 'giroconto') {
+      if (m.contoId === conto.id) s -= m.importo;
+      if (m.contoDestId === conto.id) s += m.importo;
+    }
+  }
+  return Math.round(s * 100) / 100;
+}
+
+// Credito verso la contabilità di Famiglia: spese comuni anticipate e non ancora rimborsate.
+export const creditoFamiglia = (movimenti: Movimento[]) =>
+  movimenti
+    .filter((m) => !m.eliminato && m.tipo === 'spesa' && m.comune && m.statoComune !== 'rimborsata')
+    .reduce((t, m) => t + m.importo * (m.quotaComune ?? 1), 0);
+
+// ---------- Conto Economico ----------
+export interface ContoEconomico {
+  entrate: number;
+  spese: number; // spese personali (quota personale, rettifiche incluse)
+  contributiFamiglia: number;
+  risparmio: number;
+  perCategoria: Map<string, number>; // id categoria → importo (spese personali o entrate)
+  perMacro: Map<string, number>; // macro di spesa → importo
+}
+
+export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): ContoEconomico {
+  const cat = new Map(categorie.map((c) => [c.id, c]));
+  const perCategoria = new Map<string, number>();
+  const perMacro = new Map<string, number>();
+  let entrate = 0, spese = 0, contributiFamiglia = 0;
+  for (const m of movimenti) {
+    if (m.eliminato) continue;
+    if (m.tipo === 'entrata') {
+      entrate += m.importo;
+      if (m.categoriaId) perCategoria.set(m.categoriaId, (perCategoria.get(m.categoriaId) ?? 0) + m.importo);
+    } else if (m.tipo === 'spesa') {
+      const v = m.importo * quotaPersonale(m);
+      spese += v;
+      if (m.categoriaId) {
+        perCategoria.set(m.categoriaId, (perCategoria.get(m.categoriaId) ?? 0) + v);
+        const macro = cat.get(m.categoriaId)?.macro ?? 'Da classificare';
+        perMacro.set(macro, (perMacro.get(macro) ?? 0) + v);
+      }
+    } else if (m.tipo === 'giroconto' && m.causale === 'contributo_famiglia') {
+      contributiFamiglia += m.importo;
+    }
+  }
+  return { entrate, spese, contributiFamiglia, risparmio: entrate - spese - contributiFamiglia, perCategoria, perMacro };
+}
+
+// ---------- Budget ----------
+export const idBudget = (anno: number, livello: 'macro' | 'sotto', chiave: string) => `${anno}|${livello}|${chiave}`;
+
+// Budget di una voce per un insieme di mesi (0–11) dell'anno.
+export function budgetVoce(budget: Budget[], categorie: Categoria[], anno: number, livello: 'macro' | 'sotto', chiave: string, mesi: number[]): number | null {
+  const somma = (b: Budget) => mesi.reduce((t, i) => t + (b.mensile[i] ?? 0), 0);
+  const proprio = budget.find((b) => b.id === idBudget(anno, livello, chiave));
+  if (proprio && proprio.mensile.some((v) => v > 0)) return somma(proprio);
+  if (livello === 'sotto') return null;
+  // Macro senza budget proprio: somma delle sue sottocategorie.
+  const subs = categorie.filter((c) => c.tipo === 'spesa' && c.macro === chiave);
+  let tot = 0, trovato = false;
+  for (const c of subs) {
+    const b = budget.find((x) => x.id === idBudget(anno, 'sotto', c.id));
+    if (b && b.mensile.some((v) => v > 0)) { tot += somma(b); trovato = true; }
+  }
+  return trovato ? tot : null;
+}
+
+export type StatoBudget = 'ok' | 'attenzione' | 'oltre';
+export const statoBudget = (speso: number, budget: number): StatoBudget => {
+  const p = budget > 0 ? speso / budget : speso > 0 ? 2 : 0;
+  return p > 1 ? 'oltre' : p >= 0.9 ? 'attenzione' : 'ok';
+};
+
+export const macroDiSpesa = (categorie: Categoria[]) => [...new Set(categorie.filter((c) => c.tipo === 'spesa' && c.attiva).map((c) => c.macro))];

@@ -1,0 +1,76 @@
+// Modello dati (specifiche v0.1, sezione 3). Importi sempre positivi: il segno lo dà il tipo.
+// Eccezione: le rettifiche sono importi negativi dentro una sottocategoria di spesa.
+
+export type TipoMovimento = 'spesa' | 'entrata' | 'giroconto';
+
+export interface Movimento {
+  id: string;
+  data: string; // AAAA-MM-GG
+  tipo: TipoMovimento;
+  importo: number;
+  contoId: string;
+  contoDestId?: string; // solo giroconti
+  categoriaId?: string; // spese ed entrate
+  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro'; // solo giroconti
+  descrizione?: string;
+  note?: string;
+  comune?: boolean; // spesa comune pagata con soldi personali
+  quotaComune?: number; // 0–1
+  statoComune?: 'da_rimborsare' | 'rimborsata';
+  creatoIl: string;
+  modificatoIl: string;
+  eliminato?: boolean;
+}
+
+export type TipoConto = 'cc' | 'carta' | 'contanti' | 'deposito' | 'temporaneo';
+
+export interface Conto {
+  id: string;
+  nome: string;
+  tipo: TipoConto;
+  istituto?: string;
+  saldoIniziale: number;
+  dataSaldoIniziale: string;
+  ultime4?: string;
+  logoUrl?: string;
+  contoAddebitoId?: string; // carte
+  giornoChiusura?: number; // carte: 1–31 (31 = ultimo giorno del mese)
+  giornoAddebito?: number; // carte
+  addebitoMeseSuccessivo?: boolean; // carte
+  liquidita: boolean; // entra nella cassa del Cash Flow
+  nelPatrimonio: boolean;
+  attivo: boolean;
+  ordine: number;
+  colore: string;
+}
+
+export interface Categoria {
+  id: string;
+  tipo: 'spesa' | 'entrata';
+  macro: string;
+  nome: string;
+  voceCashFlow?: string;
+  attiva: boolean;
+  ordine: number;
+}
+
+export interface Budget {
+  id: string; // `${anno}|${livello}|${chiave}`
+  anno: number;
+  livello: 'macro' | 'sotto';
+  chiave: string; // nome macro-categoria oppure id sottocategoria
+  mensile: number[]; // 12 importi, gennaio → dicembre
+}
+
+export interface Impostazioni {
+  giornoInizioPeriodo: number; // 1–31
+  obiettivoRisparmio: number; // 0–1
+  contoPredefinitoId?: string;
+  pmlUsaPeriodo: boolean; // Conto Economico e budget per periodo invece che per mese solare
+}
+
+export const IMPOSTAZIONI_DEFAULT: Impostazioni = {
+  giornoInizioPeriodo: 1,
+  obiettivoRisparmio: 0.2,
+  pmlUsaPeriodo: false,
+};

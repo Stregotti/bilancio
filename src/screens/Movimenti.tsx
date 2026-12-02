@@ -1,0 +1,91 @@
+import { useMemo, useState } from 'react';
+import { store, useStato } from '../data/store';
+import { daIso, euro, euroSegno, nelPeriodo, oggi, periodoDi, spostaPeriodo, MESI } from '../data/calc';
+import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
+
+const GIORNI = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
+
+export function Movimenti({ soloComuni }: { soloComuni: boolean }) {
+  const s = useStato();
+  const g = s.impostazioni.giornoInizioPeriodo;
+  const [delta, setDelta] = useState(0);
+  const [testo, setTesto] = useState('');
+  const [comuni, setComuni] = useState(soloComuni);
+  const p = spostaPeriodo(periodoDi(oggi(), g), delta, g);
+  const nomeCat = new Map(s.categorie.map((c) => [c.id, c.nome]));
+  const nomeConto = new Map(s.conti.map((c) => [c.id, c.nome]));
+
+  const lista = useMemo(() => {
+    const t = testo.trim().toLowerCase();
+    const base = comuni
+      ? s.movimenti.filter((m) => !m.eliminato && m.comune && m.statoComune !== 'rimborsata')
+      : nelPeriodo(s.movimenti, p);
+    return base
+      .filter((m) => !t || [m.descrizione, nomeCat.get(m.categoriaId ?? ''), nomeConto.get(m.contoId), m.note].some((x) => x?.toLowerCase().includes(t)))
+      .sort((a, b) => (b.data + b.creatoIl).localeCompare(a.data + a.creatoIl));
+  }, [s.movimenti, p.inizio, testo, comuni]);
+
+  const gruppi = new Map<string, typeof lista>();
+  lista.forEach((m) => gruppi.set(m.data, [...(gruppi.get(m.data) ?? []), m]));
+
+  async function segnaRimborsate() {
+    if (!confirm(`Segnare ${lista.length} spese comuni come rimborsate?`)) return;
+    for (const m of lista) await store.salvaMovimento({ ...m, statoComune: 'rimborsata' });
+    toast('Spese comuni segnate come rimborsate');
+  }
+
+  return (
+    <>
+      <TestataChiara titolo="Movimenti">
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <label style={{ flex: 1, display: 'flex', alignItems: 'center', gap: 8, border: '1px solid var(--line)', borderRadius: 10, padding: '0 10px', height: 44, background: 'var(--surface)' }}>
+            <Icona nome="cerca" size={18} />
+            <input type="search" value={testo} onChange={(e) => setTesto(e.target.value)} placeholder="Cerca descrizione, categoria, conto" aria-label="Cerca" style={{ border: 0, outline: 0, flex: 1, fontSize: 15, background: 'transparent' }} />
+          </label>
+          <button type="button" className="chip" aria-pressed={comuni} onClick={() => setComuni(!comuni)}>Comuni</button>
+        </div>
+      </TestataChiara>
+      <main className="pagina">
+        {!comuni ? (
+          <div className="scheda" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
+            <button type="button" className="icona-btn" aria-label="Periodo precedente" onClick={() => setDelta(delta - 1)}><Icona nome="sx" size={18} /></button>
+            <div style={{ textAlign: 'center' }}><b>{p.etichetta}</b><div className="small muted">{p.intervallo}</div></div>
+            <button type="button" className="icona-btn" aria-label="Periodo successivo" onClick={() => setDelta(delta + 1)}><Icona nome="dx" size={18} /></button>
+          </div>
+        ) : (
+          <div className="avviso-famiglia">
+            <div>Spese comuni anticipate e non ancora rimborsate: {euro(lista.reduce((t, m) => t + m.importo * (m.quotaComune ?? 1), 0))}.</div>
+            {lista.length > 0 && <button type="button" className="btn" style={{ background: '#fff', color: 'var(--famiglia)' }} onClick={segnaRimborsate}>Segna tutte come rimborsate</button>}
+          </div>
+        )}
+
+        {lista.length === 0 && <div className="scheda vuoto">Nessun movimento{testo ? ' trovato' : ' in questo periodo'}.</div>}
+        {[...gruppi.entries()].map(([data, ms]) => {
+          const d = daIso(data);
+          return (
+            <section className="sezione" key={data} style={{ gap: 6 }}>
+              <div className="small muted" style={{ fontWeight: 600 }}>{GIORNI[d.getDay()]} {d.getDate()} {MESI[d.getMonth()]}</div>
+              <div className="scheda">
+                {ms.map((m) => {
+                  const v = m.tipo === 'entrata' ? m.importo : m.tipo === 'spesa' ? -m.importo : 0;
+                  return (
+                    <button type="button" key={m.id} className="riga" onClick={() => vai(`nuovo?id=${m.id}`)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>
+                      <div className="corpo">
+                        <div className="titolo">{m.descrizione || nomeCat.get(m.categoriaId ?? '') || 'Giroconto'}</div>
+                        <div className="sotto">
+                          {m.tipo === 'giroconto' ? `${nomeConto.get(m.contoId)} → ${nomeConto.get(m.contoDestId ?? '')}` : `${nomeCat.get(m.categoriaId ?? '') ?? ''} · ${nomeConto.get(m.contoId) ?? ''}`}
+                          {m.comune ? ` · comune ${Math.round((m.quotaComune ?? 1) * 100)}%` : ''}
+                        </div>
+                      </div>
+                      <div className={`importo num ${v > 0 ? 'ok-text' : ''}`}>{m.tipo === 'giroconto' ? euro(m.importo) : euroSegno(v)}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </main>
+    </>
+  );
+}

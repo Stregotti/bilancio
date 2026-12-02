@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import './styles.css';
+import { useStato } from './data/store';
+import { Nav, Toast, useRotta } from './ui/comuni';
+import { Home } from './screens/Home';
+import { Inserimento } from './screens/Inserimento';
+import { Movimenti } from './screens/Movimenti';
+import { Report } from './screens/Report';
+import { Altro } from './screens/Altro';
+
+function App() {
+  const { percorso, parametri } = useRotta();
+  const s = useStato();
+  const aggiornamento = useAggiornamento();
+  if (!s.pronto) return <div className="vuoto" style={{ paddingTop: 80 }}>Caricamento…</div>;
+
+  const [sezione, sotto] = percorso.split('/');
+  if (sezione === 'nuovo') return <><Inserimento key={parametri.get('id') ?? 'nuovo'} id={parametri.get('id')} /><Toast /></>;
+
+  return (
+    <div className="app">
+      {aggiornamento && (
+        <div className="banner-aggiorna">È disponibile una nuova versione
+          <button type="button" className="btn pieno" onClick={aggiornamento}>Aggiorna</button>
+        </div>
+      )}
+      {sezione === 'movimenti' ? <Movimenti soloComuni={parametri.get('comuni') === '1'} />
+        : sezione === 'report' ? <Report />
+        : sezione === 'altro' ? <Altro sezione={sotto} />
+        : <Home />}
+      <Nav attiva={sezione || 'home'} />
+      <Toast />
+    </div>
+  );
+}
+
+// Service worker: offline + avviso quando è pubblicata una nuova versione.
+function useAggiornamento() {
+  const [azione, setAzione] = useState<(() => void) | null>(null);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || location.hostname === 'localhost') return;
+    let ricarica = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!ricarica) { ricarica = true; location.reload(); } });
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      const offri = (w: ServiceWorker) => setAzione(() => () => w.postMessage('skipWaiting'));
+      if (reg.waiting && navigator.serviceWorker.controller) offri(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offri(w); });
+      });
+      // Controlla gli aggiornamenti quando l'app torna in primo piano.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch((e) => console.warn('Service worker non registrato', e));
+  }, []);
+  return azione;
+}
+
+createRoot(document.getElementById('root')!).render(<App />);
