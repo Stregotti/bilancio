@@ -5,6 +5,7 @@ import {
   periodoDi, saldoConto, spostaPeriodo, statoBudget, MESI_BREVI, daIso,
 } from '../data/calc';
 import { BarraBudget, Icona, classeStato, vai } from '../ui/comuni';
+import { StatoSync } from './Drive';
 
 export function Home() {
   const s = useStato();
@@ -32,6 +33,7 @@ export function Home() {
   const daFare: { titolo: string; sotto: string; azione: string; vai: string }[] = [];
   if (credito > 0.004) daFare.push({ titolo: 'Saldo con Famiglia', sotto: `${euro(credito)} a tuo credito`, azione: 'Vedi', vai: 'movimenti?comuni=1' });
   if (s.conti.length === 0) daFare.push({ titolo: 'Aggiungi i tuoi conti', sotto: 'Conti correnti, carte, contanti', azione: 'Apri', vai: 'altro/conti' });
+  if (!s.drive.collegato) daFare.push({ titolo: 'Collega Google Drive', sotto: 'Per salvare i dati e usarli su più dispositivi', azione: 'Apri', vai: 'altro/drive' });
   if (s.budget.length === 0) daFare.push({ titolo: 'Imposta il budget', sotto: 'Per macro-categoria e sottocategoria', azione: 'Apri', vai: 'altro/budget' });
 
   return (
@@ -76,6 +78,7 @@ export function Home() {
       </header>
 
       <main className="pagina">
+        <StatoSync compatta />
         {daFare.length > 0 && (
           <section className="sezione">
             <h2>Da fare</h2>
@@ -102,9 +105,9 @@ export function Home() {
                 <div className="voce-budget" key={r.nome}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
                     <b style={{ fontWeight: 600 }}>{r.nome}</b>
-                    <b className={`num ${classeStato(st)}-text`}>{b > 0 ? `${Math.round((r.speso / b) * 100)}%` : 'senza budget'}</b>
+                    <b className={`num ${b > 0 ? `${classeStato(st)}-text` : 'muted'}`}>{b > 0 ? `${Math.round((r.speso / b) * 100)}%` : 'senza budget'}</b>
                   </div>
-                  <BarraBudget speso={r.speso} budget={b} stato={st} />
+                  {b > 0 ? <BarraBudget speso={r.speso} budget={b} stato={st} /> : <div className="barra"><i style={{ width: '100%', background: '#C9C6BE' }} /></div>}
                   <div className="small muted num">
                     {euro(r.speso)}{b > 0 ? ` di ${euro(b)} · ${diff >= 0 ? `avanzo ${euro(diff)}` : `sforato di ${euro(-diff)}`}` : ''}
                   </div>

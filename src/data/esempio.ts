@@ -5,7 +5,7 @@ import { IMPOSTAZIONI_DEFAULT } from './types';
 import { idBudget, isoData } from './calc';
 import type { Stato } from './store';
 
-export function datiEsempio(): Omit<Stato, 'pronto'> {
+export function datiEsempio(): Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInviare'> {
   const categorie = categorieDefault();
   const ora = new Date();
   const inizio = new Date(ora.getFullYear(), ora.getMonth() - 2, 1);

@@ -5,6 +5,7 @@ import { creditoFamiglia, euro, idBudget, macroDiSpesa, oggi, saldoConto } from 
 import { COLORI_CONTO } from '../data/defaults';
 import { datiEsempio } from '../data/esempio';
 import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
+import { PaginaDrive } from './Drive';
 
 declare const __DATA_BUILD__: string;
 
@@ -25,6 +26,7 @@ export function Altro({ sezione }: { sezione?: string }) {
   if (sezione === 'budget') return <BudgetEditor />;
   if (sezione === 'impostazioni') return <Impostazioni />;
   if (sezione === 'dati') return <Dati />;
+  if (sezione === 'drive') return <Sottopagina titolo="Google Drive"><PaginaDrive /></Sottopagina>;
   if (sezione === 'nota') return <Sottopagina titolo="Nota integrativa"><div className="scheda vuoto">Le note collegate a movimenti, conti e periodi arrivano nella fase 1b.</div></Sottopagina>;
   return <StatoPatrimoniale />;
 }
@@ -43,6 +45,7 @@ function StatoPatrimoniale() {
     ['Conti e carte', 'Saldi di apertura, chiusure e addebiti delle carte', 'altro/conti'],
     ['Budget', `Anno ${new Date().getFullYear()} · per macro e sottocategoria`, 'altro/budget'],
     ['Impostazioni', `Periodo dal ${s.impostazioni.giornoInizioPeriodo} del mese · obiettivo risparmio`, 'altro/impostazioni'],
+    ['Google Drive', s.drive.collegato ? 'Collegato · sincronizzazione automatica' : 'Non collegato: i dati sono solo su questo telefono', 'altro/drive'],
     ['Dati', 'Esporta, dati di esempio, azzera', 'altro/dati'],
   ];
   return (
@@ -266,15 +269,16 @@ function Dati() {
   return (
     <Sottopagina titolo="Dati">
       <div className="scheda pad small" style={{ fontSize: 13 }}>
-        I dati stanno per ora solo su questo telefono ({s.movimenti.filter((m) => !m.eliminato).length} movimenti, {s.conti.length} conti). Con il prossimo passo si salveranno sul tuo Google Drive e si sincronizzeranno.
+        {s.movimenti.filter((m) => !m.eliminato).length} movimenti, {s.conti.length} conti. {s.drive.collegato ? 'Salvati anche sul tuo Google Drive.' : 'Per ora solo su questo telefono: collega Google Drive per salvarli.'}
       </div>
       <button type="button" className="btn pieno largo" onClick={esporta}>Esporta tutto (JSON)</button>
-      <button type="button" className="btn bordo largo" onClick={async () => {
+      <button type="button" className="btn bordo largo" disabled={!!s.drive.collegato} style={{ opacity: s.drive.collegato ? 0.5 : 1 }} onClick={async () => {
         if (s.movimenti.length && !confirm('Sostituire tutti i dati con quelli di esempio?')) return;
         await store.sostituisciTutto(datiEsempio()); toast('Dati di esempio caricati'); vai('home');
       }}>Carica dati di esempio (inventati)</button>
+      {s.drive.collegato && <p className="small muted" style={{ margin: 0 }}>I dati di esempio non sono disponibili con Google Drive collegato, per non mescolarli ai tuoi.</p>}
       <button type="button" className="btn pericolo largo" onClick={async () => {
-        if (!confirm('Cancellare tutti i dati da questo telefono? L\'operazione non si può annullare.')) return;
+        if (!confirm(s.drive.collegato ? 'Cancellare i dati da questo telefono? Il foglio su Google Drive non viene toccato: alla prossima sincronizzazione i dati torneranno.' : 'Cancellare tutti i dati da questo telefono? L\'operazione non si può annullare.')) return;
         await store.sostituisciTutto({ movimenti: [], conti: [], categorie: s.categorie, budget: [], impostazioni: s.impostazioni }); toast('Dati cancellati'); vai('home');
       }}>Cancella tutti i dati</button>
       <p className="small muted" style={{ textAlign: 'center' }}>Versione dell'app: {__DATA_BUILD__} UTC</p>

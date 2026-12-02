@@ -1,0 +1,206 @@
+// Sincronizzazione tra il telefono e il Google Sheet della contabilità personale.
+// Il telefono lavora sempre sulla sua copia (anche offline); la sincronizzazione parte all'apertura,
+// quando l'app torna in primo piano e qualche secondo dopo ogni modifica.
+import { useSyncExternalStore } from 'react';
+import { store, type Meta } from './store';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento } from './types';
+import { IMPOSTAZIONI_DEFAULT } from './types';
+import { COLORI_CONTO } from './defaults';
+import { accedi, esci, googleConfigurato, tokenValido, TokenScaduto } from '../google/auth';
+import { aggiungiRighe, creaFoglio, leggiSchede, riscriviScheda, scriviIntervalli, trovaFoglio } from '../google/foglio';
+import {
+  SCHEDE, budgetARiga, categoriaValida, contoValido, impostazioniARighe, movimentoARiga, movimentoValido, oggettoARiga,
+  righeAImpostazioni, righeAOggetti, rigaABudget, type NomeScheda, type Nomi, type Valore,
+} from '../google/schema';
+import { confrontaRaccolta, unisciMovimenti } from './unione';
+
+const CONTABILITA = 'personale';
+const TITOLO = 'Bilancio — Personale';
+
+export type FaseSync = 'non-configurato' | 'scollegato' | 'serve-accesso' | 'in-corso' | 'ok' | 'offline' | 'errore';
+interface StatoSync { fase: FaseSync; messaggio?: string }
+
+let stato: StatoSync = { fase: 'scollegato' };
+const ascoltatori = new Set<() => void>();
+const imposta = (s: StatoSync) => { stato = s; ascoltatori.forEach((f) => f()); };
+export const useSync = () => useSyncExternalStore((f) => { ascoltatori.add(f); return () => ascoltatori.delete(f); }, () => stato);
+
+// Modifiche locali non ancora inviate al foglio.
+export function inSospeso(): number {
+  const s = store.get();
+  const da = s.drive.ultimaSync ?? '';
+  const mov = s.daInviare.length;
+  const altre = (Object.values(s.meta) as (string | undefined)[]).filter((t) => t && t > da).length;
+  return mov + altre;
+}
+
+let inCorso: Promise<void> | null = null;
+let timer: number | undefined;
+
+export function avviaSincronizzazioneAutomatica() {
+  const aggiornaFase = () => {
+    const s = store.get();
+    if (!googleConfigurato()) imposta({ fase: 'non-configurato' });
+    else if (!s.drive.collegato) imposta({ fase: 'scollegato' });
+    else if (!tokenValido()) imposta({ fase: 'serve-accesso', messaggio: 'Tocca "Riconnetti" per sincronizzare con Google Drive' });
+  };
+  const prova = () => {
+    aggiornaFase();
+    if (store.get().drive.collegato && tokenValido()) sincronizza().catch(() => {});
+  };
+  // Dopo una modifica: aspetta qualche secondo per raggruppare più inserimenti.
+  store.onModifica = () => { window.clearTimeout(timer); timer = window.setTimeout(prova, 4000); };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') prova(); });
+  window.addEventListener('online', prova);
+  const attendiPronto = () => (store.get().pronto ? prova() : window.setTimeout(attendiPronto, 200));
+  attendiPronto();
+}
+
+// Collegamento (o riconnessione) a Google: va chiamata dal tocco di un pulsante.
+export async function collega(primaVolta: boolean) {
+  try {
+    imposta({ fase: 'in-corso', messaggio: 'Accesso a Google…' });
+    await accedi(primaVolta);
+    await store.salvaDrive({ collegato: true });
+    await sincronizza();
+  } catch (e) {
+    imposta({ fase: 'errore', messaggio: (e as Error).message });
+  }
+}
+
+export async function scollega() {
+  esci();
+  await store.salvaDrive({ collegato: false });
+  imposta({ fase: 'scollegato' });
+}
+
+let ancora = false;
+export function sincronizza(): Promise<void> {
+  if (inCorso) { ancora = true; return inCorso; }
+  inCorso = esegui().finally(() => {
+    inCorso = null;
+    // Modifiche arrivate durante la sincronizzazione: un altro giro.
+    if (ancora) { ancora = false; window.setTimeout(() => sincronizza().catch(() => {}), 500); }
+  });
+  return inCorso;
+}
+
+async function esegui() {
+  if (!navigator.onLine) { imposta({ fase: 'offline', messaggio: 'Offline: i dati restano sul telefono e si sincronizzano appena torna la rete' }); return; }
+  const inizio = new Date().toISOString();
+  imposta({ fase: 'in-corso', messaggio: 'Sincronizzazione…' });
+  try {
+    // 1. Il foglio della contabilità: quello noto, oppure lo cerco su Drive, oppure lo creo.
+    let { foglioId, link } = store.get().drive;
+    if (!foglioId) {
+      const f = (await trovaFoglio(CONTABILITA)) ?? (await creaFoglio(CONTABILITA, TITOLO));
+      foglioId = f.id; link = f.link;
+      await store.salvaDrive({ foglioId, link });
+    }
+
+    // 2. Leggo tutte le schede.
+    const nomi = Object.keys(SCHEDE) as NomeScheda[];
+    let remoto: Record<NomeScheda, Valore[][]>;
+    try {
+      remoto = await leggiSchede(foglioId, nomi);
+    } catch (e) {
+      if ((e as Error).message.includes('404')) { await store.salvaDrive({ foglioId: undefined, link: undefined }); throw new Error('Il foglio su Drive non si trova più: riprova per crearne uno nuovo'); }
+      throw e;
+    }
+    const intestazioni = (n: NomeScheda) => (remoto[n][0]?.length ? remoto[n][0].map((h) => String(h)) : [...SCHEDE[n]]);
+
+    const locale = store.get();
+    const inviando = [...locale.daInviare];
+    const impRemote = righeAImpostazioni(righeAOggetti(remoto.Impostazioni));
+    const metaRemota: Meta = (impRemote as Record<string, unknown>)._meta as Meta ?? {};
+
+    // 3. Movimenti: unione riga per riga.
+    const remoti = righeAOggetti(remoto.Movimenti)
+      .map((o, i) => ({ o, riga: i + 2 }))
+      .filter((x) => movimentoValido(x.o))
+      .map((x) => ({ m: x.o as unknown as Movimento, riga: x.riga }));
+    const unione = unisciMovimenti(locale.movimenti, remoti);
+
+    // 4. Raccolte piccole: vince la più recente.
+    const contiRemoti = righeAOggetti(remoto.Conti).filter(contoValido).map((o, i) => normalizzaConto(o as unknown as Conto, i));
+    const categorieRemote = righeAOggetti(remoto.Categorie).filter(categoriaValida).map((o) => ({ attiva: true, ...(o as unknown as Categoria) }));
+    const budgetRemoto = righeAOggetti(remoto.Budget).map(rigaABudget).filter((b): b is Budget => !!b);
+    const { _meta: _x, ...impSenzaMeta } = impRemote as Record<string, unknown>;
+
+    const vinc = {
+      conti: confrontaRaccolta(locale.meta.conti, metaRemota.conti, locale.conti.length === 0, contiRemoti.length === 0),
+      categorie: confrontaRaccolta(locale.meta.categorie, metaRemota.categorie, locale.categorie.length === 0, categorieRemote.length === 0),
+      budget: confrontaRaccolta(locale.meta.budget, metaRemota.budget, locale.budget.length === 0, budgetRemoto.length === 0),
+      impostazioni: confrontaRaccolta(locale.meta.impostazioni, metaRemota.impostazioni, false, Object.keys(impSenzaMeta).length === 0),
+    };
+    const finale = {
+      conti: vinc.conti === 'remoto' ? contiRemoti : locale.conti,
+      categorie: vinc.categorie === 'remoto' ? categorieRemote : locale.categorie,
+      budget: vinc.budget === 'remoto' ? budgetRemoto : locale.budget,
+      impostazioni: vinc.impostazioni === 'remoto' ? { ...IMPOSTAZIONI_DEFAULT, ...(impSenzaMeta as Partial<Impostazioni>) } : locale.impostazioni,
+    };
+    const metaFinale: Meta = {};
+    (Object.keys(vinc) as (keyof Meta)[]).forEach((k) => { metaFinale[k] = vinc[k] === 'remoto' ? metaRemota[k] : locale.meta[k] ?? metaRemota[k]; });
+
+    // 5. Scrivo sul foglio ciò che il telefono ha di più recente.
+    const nomiLettura: Nomi = {
+      conto: new Map(finale.conti.map((c) => [c.id, c.nome])),
+      categoria: new Map(finale.categorie.map((c) => [c.id, { nome: c.nome, macro: c.macro }])),
+    };
+    const hMov = intestazioni('Movimenti');
+    if (remoto.Movimenti.length === 0) await scriviIntervalli(foglioId, [{ range: 'Movimenti!A1', values: [hMov] }]);
+    await scriviIntervalli(foglioId, unione.daAggiornare.map(({ riga, m }) => ({ range: `Movimenti!A${riga}`, values: [movimentoARiga(m, hMov, nomiLettura)] })));
+    if (unione.daAggiungere.length) await aggiungiRighe(foglioId, 'Movimenti', unione.daAggiungere.map((m) => movimentoARiga(m, hMov, nomiLettura)));
+
+    if (vinc.conti === 'locale') await riscriviScheda(foglioId, 'Conti', intestazioni('Conti'), finale.conti.map((c) => oggettoARiga(c as unknown as Record<string, unknown>, intestazioni('Conti'))));
+    if (vinc.categorie === 'locale') await riscriviScheda(foglioId, 'Categorie', intestazioni('Categorie'), finale.categorie.map((c) => oggettoARiga(c as unknown as Record<string, unknown>, intestazioni('Categorie'))));
+    if (vinc.budget === 'locale') await riscriviScheda(foglioId, 'Budget', intestazioni('Budget'), finale.budget.map((b) => budgetARiga(b, intestazioni('Budget'))));
+    const metaCambiata = (Object.keys(metaFinale) as (keyof Meta)[]).some((k) => metaFinale[k] !== metaRemota[k]);
+    if (vinc.impostazioni === 'locale' || metaCambiata) {
+      await riscriviScheda(foglioId, 'Impostazioni', ['chiave', 'valore'], [...impostazioniARighe(finale.impostazioni), ['_meta', JSON.stringify(metaFinale)]]);
+    }
+
+    // 6. Aggiorno il telefono con ciò che è arrivato dal foglio, senza perdere quanto inserito nel frattempo.
+    const ora = store.get();
+    const nelFrattempo = ora.movimenti.filter((m) => m.modificatoIl >= inizio);
+    if (nelFrattempo.length) {
+      const perId = new Map(unione.risultato.map((m) => [m.id, m]));
+      nelFrattempo.forEach((m) => perId.set(m.id, m));
+      unione.risultato = [...perId.values()];
+    }
+    (['conti', 'categorie', 'budget', 'impostazioni'] as const).forEach((k) => { if (ora.meta[k] !== locale.meta[k]) { vinc[k] = 'pari'; metaFinale[k] = ora.meta[k]; } });
+    const versioniLocali = new Map(ora.movimenti.map((l) => [l.id, l.modificatoIl]));
+    const arrivati = unione.risultato.length !== ora.movimenti.length || unione.risultato.some((m) => versioniLocali.get(m.id) !== m.modificatoIl);
+    await store.applicaRemoto({
+      ...(arrivati ? { movimenti: unione.risultato } : {}),
+      ...(vinc.conti === 'remoto' ? { conti: finale.conti } : {}),
+      ...(vinc.categorie === 'remoto' ? { categorie: finale.categorie } : {}),
+      ...(vinc.budget === 'remoto' ? { budget: finale.budget } : {}),
+      ...(vinc.impostazioni === 'remoto' ? { impostazioni: finale.impostazioni } : {}),
+    }, metaFinale);
+    await store.inviati(inviando);
+    await store.salvaDrive({ ultimaSync: inizio });
+    imposta({ fase: 'ok', messaggio: `Sincronizzato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` });
+  } catch (e) {
+    if (e instanceof TokenScaduto) imposta({ fase: 'serve-accesso', messaggio: e.message });
+    else if (!navigator.onLine) imposta({ fase: 'offline', messaggio: 'Offline: riprovo appena torna la rete' });
+    else imposta({ fase: 'errore', messaggio: (e as Error).message });
+    throw e;
+  }
+}
+
+function normalizzaConto(c: Conto, i: number): Conto {
+  return {
+    ...c,
+    saldoIniziale: c.saldoIniziale ?? 0,
+    dataSaldoIniziale: c.dataSaldoIniziale ?? '2000-01-01',
+    liquidita: c.liquidita ?? c.tipo !== 'carta',
+    nelPatrimonio: c.nelPatrimonio ?? true,
+    attivo: c.attivo ?? true,
+    ordine: c.ordine ?? i,
+    colore: c.colore ?? COLORI_CONTO[i % COLORI_CONTO.length],
+  };
+}
+
+// Dati di esempio sul telefono: non devono mai finire sul Drive.
+export const ciSonoDatiEsempio = () => store.get().movimenti.some((m) => m.id.startsWith('es-')) || store.get().conti.some((c) => c.id === 'c-principale');

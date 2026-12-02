@@ -86,10 +86,10 @@ function ContoEconomicoVista() {
                 <button type="button" aria-expanded={aperta === m} onClick={() => setAperta(aperta === m ? null : m)} style={{ width: '100%', background: 'none', border: 0, padding: '12px 0', display: 'flex', flexDirection: 'column', gap: 6, textAlign: 'left' }}>
                   <span style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: 14 }}>
                     <b style={{ fontWeight: 600 }}>{m}</b>
-                    <b className={`num ${classeStato(st)}-text`}>{b > 0 ? `${d >= 0 ? '+' : '−'}${euro(Math.abs(d))}` : 'senza budget'}</b>
+                    <b className={`num ${b > 0 ? `${classeStato(st)}-text` : 'muted'}`}>{b > 0 ? `${d >= 0 ? '+' : '−'}${euro(Math.abs(d))}` : 'senza budget'}</b>
                   </span>
                   <span className="barra con-segno" style={{ width: '100%', display: 'block' }}>
-                    <i className={`${classeStato(st)}-fill`} style={{ width: `${(Math.max(speso, 0) / scala) * 100}%`, height: 10 }} />
+                    <i className={b > 0 ? `${classeStato(st)}-fill` : ''} style={{ width: `${(Math.max(speso, 0) / scala) * 100}%`, height: 10, background: b > 0 ? undefined : '#C9C6BE' }} />
                     {b > 0 && <span className="segno" style={{ left: `${(b / scala) * 100}%` }} />}
                   </span>
                   <span className="small muted num">{euro(speso)} speso{b > 0 ? ` · budget ${euro(b)} · ${Math.round((speso / b) * 100)}%` : ''}</span>

@@ -4,8 +4,14 @@ import type { Budget, Categoria, Conto, Impostazioni, Movimento } from './types'
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { categorieDefault } from './defaults';
 
+export interface Meta { conti?: string; categorie?: string; budget?: string; impostazioni?: string }
+export interface StatoDrive { foglioId?: string; link?: string; ultimaSync?: string; collegato?: boolean }
+
 export interface Stato {
   pronto: boolean;
+  meta: Meta; // ultima modifica di ogni raccolta (per la sincronizzazione)
+  daInviare: string[]; // id dei movimenti modificati sul telefono e non ancora inviati al foglio
+  drive: StatoDrive;
   movimenti: Movimento[];
   conti: Conto[];
   categorie: Categoria[];
@@ -40,8 +46,10 @@ export const nuovoId = () =>
   (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 class Store {
-  private stato: Stato = { pronto: false, movimenti: [], conti: [], categorie: [], budget: [], impostazioni: IMPOSTAZIONI_DEFAULT };
+  private stato: Stato = { pronto: false, meta: {}, drive: {}, daInviare: [], movimenti: [], conti: [], categorie: [], budget: [], impostazioni: IMPOSTAZIONI_DEFAULT };
   private ascoltatori = new Set<() => void>();
+  // Chiamata dopo ogni modifica fatta dall'utente (la sincronizzazione la usa per partire).
+  onModifica: () => void = () => {};
   private db: Promise<IDBDatabase> | null = null;
 
   constructor() {
@@ -88,6 +96,9 @@ class Store {
       conti: (await this.kvGet<Conto[]>('conti')) ?? [],
       budget: (await this.kvGet<Budget[]>('budget')) ?? [],
       impostazioni: { ...IMPOSTAZIONI_DEFAULT, ...((await this.kvGet<Impostazioni>('impostazioni')) ?? {}) },
+      meta: (await this.kvGet<Meta>('meta')) ?? {},
+      drive: (await this.kvGet<StatoDrive>('drive')) ?? {},
+      daInviare: (await this.kvGet<string[]>('daInviare')) ?? [],
     });
   }
 
@@ -97,7 +108,10 @@ class Store {
     const db = await this.db!;
     await richiesta(db.transaction('movimenti', 'readwrite').objectStore('movimenti').put(completo));
     const altri = this.stato.movimenti.filter((x) => x.id !== completo.id);
-    this.imposta({ movimenti: [...altri, completo] });
+    const daInviare = this.stato.daInviare.includes(completo.id) ? this.stato.daInviare : [...this.stato.daInviare, completo.id];
+    await this.kvSet('daInviare', daInviare);
+    this.imposta({ movimenti: [...altri, completo], daInviare });
+    this.onModifica();
     return completo;
   }
 
@@ -111,11 +125,13 @@ class Store {
     const conti = [...this.stato.conti.filter((x) => x.id !== c.id), c].sort((a, b) => a.ordine - b.ordine);
     await this.kvSet('conti', conti);
     this.imposta({ conti });
+    await this.tocca('conti');
   }
 
   async salvaCategorie(categorie: Categoria[]) {
     await this.kvSet('categorie', categorie);
     this.imposta({ categorie });
+    await this.tocca('categorie');
   }
 
   async salvaBudget(voci: Budget[]) {
@@ -123,16 +139,59 @@ class Store {
     const budget = [...this.stato.budget.filter((b) => !ids.has(b.id)), ...voci];
     await this.kvSet('budget', budget);
     this.imposta({ budget });
+    await this.tocca('budget');
   }
 
   async salvaImpostazioni(parziale: Partial<Impostazioni>) {
     const impostazioni = { ...this.stato.impostazioni, ...parziale };
     await this.kvSet('impostazioni', impostazioni);
     this.imposta({ impostazioni });
+    await this.tocca('impostazioni');
+  }
+
+  private async tocca(raccolta: keyof Meta) {
+    const meta = { ...this.stato.meta, [raccolta]: new Date().toISOString() };
+    await this.kvSet('meta', meta);
+    this.imposta({ meta });
+    this.onModifica();
+  }
+
+  // Dopo l'invio al foglio: tolgo dalla coda solo gli id inviati (quelli aggiunti nel frattempo restano).
+  async inviati(ids: string[]) {
+    const fatti = new Set(ids);
+    const daInviare = this.stato.daInviare.filter((id) => !fatti.has(id));
+    await this.kvSet('daInviare', daInviare);
+    this.imposta({ daInviare });
+  }
+
+  async salvaDrive(parziale: Partial<StatoDrive>) {
+    const drive = { ...this.stato.drive, ...parziale };
+    await this.kvSet('drive', drive);
+    this.imposta({ drive });
+  }
+
+  // Applica i dati arrivati dal foglio Google, senza segnarli come modifiche locali.
+  async applicaRemoto(dati: Partial<Pick<Stato, 'movimenti' | 'conti' | 'categorie' | 'budget' | 'impostazioni'>>, meta: Meta) {
+    const db = await this.db!;
+    const tx = db.transaction(['movimenti', 'kv'], 'readwrite');
+    if (dati.movimenti) {
+      const ms = tx.objectStore('movimenti');
+      ms.clear();
+      dati.movimenti.forEach((m) => ms.put(m));
+    }
+    const kv = tx.objectStore('kv');
+    if (dati.conti) kv.put(dati.conti, 'conti');
+    if (dati.categorie) kv.put(dati.categorie, 'categorie');
+    if (dati.budget) kv.put(dati.budget, 'budget');
+    if (dati.impostazioni) kv.put(dati.impostazioni, 'impostazioni');
+    const nuovaMeta = { ...this.stato.meta, ...meta };
+    kv.put(nuovaMeta, 'meta');
+    await new Promise<void>((resolve, reject) => { tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); });
+    this.imposta({ ...dati, meta: nuovaMeta });
   }
 
   // Sostituisce tutti i dati (usato da "dati di esempio" e, in futuro, dalla sincronizzazione).
-  async sostituisciTutto(dati: Omit<Stato, 'pronto'>) {
+  async sostituisciTutto(dati: Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInviare'>) {
     const db = await this.db!;
     const tx = db.transaction(['movimenti', 'kv'], 'readwrite');
     const ms = tx.objectStore('movimenti');
@@ -143,15 +202,17 @@ class Store {
     kv.put(dati.categorie, 'categorie');
     kv.put(dati.budget, 'budget');
     kv.put(dati.impostazioni, 'impostazioni');
+    kv.put({}, 'meta');
+    kv.put([], 'daInviare');
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    this.imposta({ ...dati, pronto: true });
+    this.imposta({ ...dati, meta: {}, daInviare: [], pronto: true });
   }
 
   esporta(): string {
-    const { pronto: _pronto, ...dati } = this.stato;
+    const { pronto: _pronto, meta: _meta, drive: _drive, daInviare: _d, ...dati } = this.stato;
     return JSON.stringify({ formato: 'bilancio', versione: 1, esportatoIl: new Date().toISOString(), ...dati }, null, 2);
   }
 }

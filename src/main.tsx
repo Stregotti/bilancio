@@ -8,6 +8,7 @@ import { Inserimento } from './screens/Inserimento';
 import { Movimenti } from './screens/Movimenti';
 import { Report } from './screens/Report';
 import { Altro } from './screens/Altro';
+import { avviaSincronizzazioneAutomatica } from './data/sync';
 
 function App() {
   const { percorso, parametri } = useRotta();
@@ -56,4 +57,5 @@ function useAggiornamento() {
   return azione;
 }
 
+avviaSincronizzazioneAutomatica();
 createRoot(document.getElementById('root')!).render(<App />);
