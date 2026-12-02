@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { store, useStato } from '../data/store';
+import { nuovoId, store, useStato } from '../data/store';
 import { andamentoCassa, cashFlow, chiavePeriodo, dataBreve, euro, oggi, periodoDi, spostaPeriodo, type RigaCashFlow } from '../data/calc';
 import type { Previsione } from '../data/types';
 import { Icona, toast } from '../ui/comuni';
@@ -16,20 +16,22 @@ export function CashFlowVista() {
   const andamento = useMemo(() => andamentoCassa(p, s.conti, s.movimenti, s.previsioni, oggiIso, s.categorie, g), [s.conti, s.movimenti, s.previsioni, s.categorie, p.inizio, g]);
   const chiave = chiavePeriodo(p);
   const futuro = p.inizio > oggiIso;
-  const previsione = (voce: string) => cf.previsioni.find((x) => x.voce === voce);
 
+  // Copia solo gli importi base: le partite straordinarie riguardano un solo periodo.
   async function copiaDa(tipo: 'previsto' | 'consuntivo') {
     const pp = spostaPeriodo(p, -1, g);
     const prec = cashFlow(pp, s.movimenti, s.categorie, s.conti, s.previsioni, oggiIso);
-    const voci = [...prec.entrate, ...prec.uscite].filter((r) => r[tipo] !== 0);
+    const voci = [...prec.entrate, ...prec.uscite].map((r) => ({ r, v: tipo === 'previsto' ? r.base?.importo ?? 0 : r.consuntivo })).filter((x) => x.v !== 0);
     if (voci.length === 0) return toast('Il periodo precedente è vuoto');
-    if (cf.previsioni.length && !confirm('Sostituire la previsione di questo periodo?')) return;
-    const vecchie = cf.previsioni.map((x) => ({ ...x, importo: 0 }));
-    const notePrec = new Map(prec.previsioni.map((x) => [x.voce, x]));
-    await store.salvaPrevisioni([...vecchie, ...voci.map((r) => ({
-      id: `${chiave}|${r.voce}`, periodo: chiave, voce: r.voce, importo: Math.round(r[tipo]),
-      ...(tipo === 'previsto' && notePrec.get(r.voce)?.nota ? { nota: notePrec.get(r.voce)!.nota } : {}),
-    }))]);
+    const basiAttuali = cf.previsioni.filter((x) => !x.straordinaria);
+    if (basiAttuali.length && !confirm('Sostituire gli importi base di questo periodo? Le partite straordinarie restano.')) return;
+    await store.salvaPrevisioni([
+      ...basiAttuali.map((x) => ({ ...x, importo: 0 })),
+      ...voci.map(({ r, v }) => ({
+        id: `${chiave}|${r.voce}`, periodo: chiave, voce: r.voce, importo: Math.round(v),
+        ...(tipo === 'previsto' && r.base?.nota ? { nota: r.base.nota } : {}),
+      })),
+    ]);
     toast('Previsione aggiornata');
   }
 
@@ -42,14 +44,17 @@ export function CashFlowVista() {
         {righe.length === 0 && <div className="vuoto">Nessuna voce</div>}
         {righe.map((r) => {
           const d = entrata ? r.consuntivo - r.previsto : r.previsto - r.consuntivo;
-          const pr = previsione(r.voce);
           return (
             <div key={r.voce} style={{ borderBottom: '1px solid var(--line-soft)' }}>
               <button type="button" onClick={() => setAperta(aperta === r.voce ? null : r.voce)} aria-expanded={aperta === r.voce}
                 style={{ width: '100%', display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 0.9fr', gap: 6, fontSize: 13, padding: '9px 0', alignItems: 'center', background: 'none', border: 0, textAlign: 'left' }}>
                 <span>
                   {r.voce}
-                  {(pr?.nota || pr?.data) && <span className="small muted" style={{ display: 'block', fontSize: 11.5 }}>{[pr.data ? dataBreve(pr.data) : '', pr.nota ?? ''].filter(Boolean).join(' · ')}</span>}
+                  {(r.base?.nota || r.base?.data) && <span className="small muted" style={{ display: 'block', fontSize: 11.5 }}>{[r.base.data ? dataBreve(r.base.data) : '', r.base.nota ?? ''].filter(Boolean).join(' · ')}</span>}
+                  {r.straordinarie.length > 0 && <span className="small muted" style={{ display: 'block', fontSize: 11.5 }}>base {euro(r.base?.importo ?? 0)}</span>}
+                  {r.straordinarie.map((x) => (
+                    <span key={x.id} className="small" style={{ display: 'block', fontSize: 11.5, color: 'var(--famiglia)' }}>+ {x.nota || 'straordinaria'}{x.data ? ` · ${dataBreve(x.data)}` : ''} · {euro(x.importo)}</span>
+                  ))}
                 </span>
                 <span className="num" style={{ textAlign: 'right', color: 'var(--muted)', borderBottom: '1px dashed #C9C6BE', paddingBottom: 2 }}>{r.previsto ? euro(r.previsto) : '—'}</span>
                 <span className="num" style={{ textAlign: 'right' }}>{euro(r.consuntivo)}</span>
@@ -57,7 +62,7 @@ export function CashFlowVista() {
                   {r.previsto && !futuro ? `${d >= 0 ? '+' : '−'}${Math.round(Math.abs(d)).toLocaleString('it-IT')}` : ''}
                 </span>
               </button>
-              {aperta === r.voce && <EditorPrevisione chiave={chiave} voce={r.voce} attuale={pr} chiudi={() => setAperta(null)} />}
+              {aperta === r.voce && <EditorPrevisione chiave={chiave} voce={r.voce} base={r.base} straordinarie={r.straordinarie} chiudi={() => setAperta(null)} />}
             </div>
           );
         })}
@@ -133,7 +138,7 @@ export function CashFlowVista() {
 
       {tabella('Entrate', cf.entrate, true, libere.entrate)}
       {tabella('Uscite', cf.uscite, false, libere.uscite)}
-      <p className="small muted" style={{ margin: 0 }}>Tocca una voce per cambiare il previsto, aggiungere una nota o la data prevista.</p>
+      <p className="small muted" style={{ margin: 0 }}>Tocca una voce per cambiare l'importo base del mese o aggiungere una partita straordinaria (es. un premio assicurativo), con data facoltativa.</p>
       <div className="due">
         <button type="button" className="btn bordo" onClick={() => copiaDa('previsto')}>Copia previsto del periodo prima</button>
         <button type="button" className="btn bordo" onClick={() => copiaDa('consuntivo')}>Previsto = effettivo del periodo prima</button>
@@ -149,27 +154,72 @@ function vociLibere(s: ReturnType<typeof useStato>, presentiE: string[], present
   return { entrate: e, uscite: u };
 }
 
-function EditorPrevisione({ chiave, voce, attuale, chiudi }: { chiave: string; voce: string; attuale?: Previsione; chiudi: () => void }) {
-  const [importo, setImporto] = useState(attuale?.importo ? String(attuale.importo).replace('.', ',') : '');
-  const [nota, setNota] = useState(attuale?.nota ?? '');
-  const [data, setData] = useState(attuale?.data ?? '');
-  async function salva() {
-    const v = Math.round((Number(importo.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
+function EditorPrevisione({ chiave, voce, base, straordinarie = [], chiudi }: { chiave: string; voce: string; base?: Previsione; straordinarie?: Previsione[]; chiudi: () => void }) {
+  const fmt = (n?: number) => (n ? String(n).replace('.', ',') : '');
+  const num = (t: string) => Math.round((Number(t.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
+  const [importo, setImporto] = useState(fmt(base?.importo));
+  const [nota, setNota] = useState(base?.nota ?? '');
+  const [data, setData] = useState(base?.data ?? '');
+  const [nuova, setNuova] = useState(false);
+  const [xDesc, setXDesc] = useState('');
+  const [xImporto, setXImporto] = useState('');
+  const [xData, setXData] = useState('');
+
+  async function salvaBase() {
+    const v = num(importo);
     await store.salvaPrevisioni([{ id: `${chiave}|${voce}`, periodo: chiave, voce, importo: v, ...(nota.trim() ? { nota: nota.trim() } : {}), ...(data ? { data } : {}) }]);
-    toast(v ? 'Previsione salvata' : 'Previsione tolta');
+    toast('Importo base salvato');
     chiudi();
   }
+  async function aggiungi() {
+    const v = num(xImporto);
+    if (!xDesc.trim() || !v) return toast('Scrivi descrizione e importo');
+    await store.salvaPrevisioni([{ id: `${chiave}|${voce}|x|${nuovoId()}`, periodo: chiave, voce, importo: v, straordinaria: true, nota: xDesc.trim(), ...(xData ? { data: xData } : {}) }]);
+    toast('Partita straordinaria aggiunta');
+    setNuova(false); setXDesc(''); setXImporto(''); setXData('');
+  }
+  async function togli(x: Previsione) {
+    if (!confirm(`Togliere "${x.nota}" (${euro(x.importo)})?`)) return;
+    await store.salvaPrevisioni([{ ...x, importo: 0 }]);
+  }
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 0 12px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 0 12px' }}>
+      <div className="small muted" style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>Importo base del mese</div>
       <div className="due">
-        <label className="campo">Importo previsto (€)<input inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} autoFocus /></label>
+        <label className="campo">Importo (€)<input inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} /></label>
         <label className="campo">Data (facoltativa)<input type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
       </div>
-      <label className="campo">Nota: perché questo importo<input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Es. premio assicurazione casa" /></label>
+      <label className="campo">Nota (facoltativa)<input value={nota} onChange={(e) => setNota(e.target.value)} placeholder="Es. d'estate niente gas" /></label>
       <div className="due">
-        <button type="button" className="btn bordo" onClick={chiudi}>Annulla</button>
-        <button type="button" className="btn pieno" onClick={salva}>Salva</button>
+        <button type="button" className="btn bordo" onClick={chiudi}>Chiudi</button>
+        <button type="button" className="btn pieno" onClick={salvaBase}>Salva base</button>
       </div>
+
+      <div className="small muted" style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4, marginTop: 6 }}>Partite straordinarie</div>
+      {straordinarie.length === 0 && !nuova && <div className="small muted">Nessuna in questo periodo.</div>}
+      {straordinarie.map((x) => (
+        <div key={x.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+          <span style={{ flex: 1 }}>{x.nota}{x.data ? <span className="muted"> · {dataBreve(x.data)}</span> : ''}</span>
+          <b className="num">{euro(x.importo)}</b>
+          <button type="button" className="icona-btn" aria-label={`Togli ${x.nota}`} onClick={() => togli(x)} style={{ color: 'var(--bad-text)' }}><Icona nome="cestino" size={18} /></button>
+        </div>
+      ))}
+      {nuova ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--famiglia-soft)', borderRadius: 12, padding: 10 }}>
+          <label className="campo">Descrizione<input value={xDesc} onChange={(e) => setXDesc(e.target.value)} placeholder="Es. premio assicurazione casa" autoFocus /></label>
+          <div className="due">
+            <label className="campo">Importo (€)<input inputMode="decimal" value={xImporto} onChange={(e) => setXImporto(e.target.value)} /></label>
+            <label className="campo">Data (facoltativa)<input type="date" value={xData} onChange={(e) => setXData(e.target.value)} /></label>
+          </div>
+          <div className="due">
+            <button type="button" className="btn bordo" onClick={() => setNuova(false)}>Annulla</button>
+            <button type="button" className="btn pieno" onClick={aggiungi}>Aggiungi</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="btn" onClick={() => setNuova(true)}>+ Aggiungi partita straordinaria</button>
+      )}
     </div>
   );
 }

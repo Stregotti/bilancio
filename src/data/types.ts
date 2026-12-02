@@ -62,12 +62,15 @@ export interface Budget {
   mensile: number[]; // 12 importi, gennaio → dicembre
 }
 
+// Previsione di Cash Flow per un periodo e una voce: un importo base (una riga per voce e periodo)
+// più eventuali partite straordinarie, che si sommano al base solo in quel periodo.
 export interface Previsione {
-  id: string; // `${periodo}|${voce}`
+  id: string; // base: `${periodo}|${voce}` · straordinaria: `${periodo}|${voce}|x|${id}`
   periodo: string; // AAAA-MM del mese in cui inizia il periodo
   voce: string; // voce di Cash Flow
   importo: number;
-  nota?: string; // perché questo importo (es. "premio assicurazione casa")
+  straordinaria?: boolean;
+  nota?: string; // base: perché questo importo · straordinaria: cosa è (es. "premio assicurazione casa")
   data?: string; // AAAA-MM-GG prevista, se nota (es. tredicesima il 20 dicembre)
 }
 

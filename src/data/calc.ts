@@ -198,7 +198,7 @@ export const VOCE_CONTRIBUTI = 'Contributi Famiglia';
 export const VOCE_COMUNI = 'Spese comuni anticipate';
 export const chiavePeriodo = (p: Periodo) => `${p.anno}-${String(p.mese + 1).padStart(2, '0')}`;
 
-export interface RigaCashFlow { voce: string; previsto: number; consuntivo: number }
+export interface RigaCashFlow { voce: string; previsto: number; consuntivo: number; base?: Previsione; straordinarie: Previsione[] }
 export interface CashFlow {
   entrate: RigaCashFlow[];
   uscite: RigaCashFlow[];
@@ -242,11 +242,16 @@ export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categori
   }
   const k = chiavePeriodo(p);
   const delPeriodo = previsioni.filter((x) => x.periodo === k);
-  const prev = new Map(delPeriodo.map((x) => [x.voce, x.importo]));
-  const righe = (voci: string[], entrata: boolean) => {
+  const prev = new Map<string, number>();
+  delPeriodo.forEach((x) => prev.set(x.voce, (prev.get(x.voce) ?? 0) + x.importo));
+  const righe = (voci: string[], entrata: boolean): RigaCashFlow[] => {
     const extra = entrata ? [] : [...new Set([...cons.keys(), ...prev.keys()])].filter((v) => !ve.includes(v) && !vu.includes(v));
     return voci.concat(extra)
-      .map((voce) => ({ voce, previsto: prev.get(voce) ?? 0, consuntivo: Math.round((cons.get(voce) ?? 0) * 100) / 100 }))
+      .map((voce) => ({
+        voce, previsto: Math.round((prev.get(voce) ?? 0) * 100) / 100, consuntivo: Math.round((cons.get(voce) ?? 0) * 100) / 100,
+        base: delPeriodo.find((x) => x.voce === voce && !x.straordinaria),
+        straordinarie: delPeriodo.filter((x) => x.voce === voce && x.straordinaria).sort((a, b) => (a.data ?? '9').localeCompare(b.data ?? '9')),
+      }))
       .filter((r) => r.previsto !== 0 || r.consuntivo !== 0);
   };
   const entrate = righe(ve, true), uscite = righe(vu, false);
@@ -293,7 +298,7 @@ export function andamentoCassa(p: Periodo, conti: Conto[], movimenti: Movimento[
   }
   const entrata = new Set(vociCashFlow(categorie).entrate);
   for (const x of previsioni) {
-    const data = x.data ?? (x.voce === 'Stipendio' ? periodo(Number(x.periodo.slice(0, 4)), Number(x.periodo.slice(5, 7)) - 1, giornoInizio).inizio : undefined);
+    const data = x.data ?? (x.voce === 'Stipendio' && !x.straordinaria ? periodo(Number(x.periodo.slice(0, 4)), Number(x.periodo.slice(5, 7)) - 1, giornoInizio).inizio : undefined);
     if (!data || data < oggiIso || data >= p.fine) continue;
     eventi.push({ data, descrizione: x.nota ? `${x.voce} · ${x.nota}` : x.voce, importo: entrata.has(x.voce) ? x.importo : -x.importo });
   }

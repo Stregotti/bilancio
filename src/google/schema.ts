@@ -20,7 +20,7 @@ export const COLONNE_CATEGORIE = ['id', 'tipo', 'macro', 'nome', 'voceCashFlow',
 export const MESI_COLONNE = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 export const COLONNE_BUDGET = ['id', 'anno', 'livello', 'chiave', ...MESI_COLONNE] as const;
 export const COLONNE_IMPOSTAZIONI = ['chiave', 'valore'] as const;
-export const COLONNE_PREVISIONI = ['id', 'periodo', 'voce', 'importo', 'data', 'nota'] as const;
+export const COLONNE_PREVISIONI = ['id', 'periodo', 'voce', 'importo', 'data', 'nota', 'straordinaria'] as const;
 
 export const SCHEDE = {
   Movimenti: COLONNE_MOVIMENTI as readonly string[],
@@ -34,7 +34,7 @@ export type NomeScheda = keyof typeof SCHEDE;
 
 const SOLA_LETTURA = new Set(['conto', 'contoDestinazione', 'macroCategoria', 'categoria']);
 const NUMERICI = new Set(['importo', 'quotaComune', 'saldoIniziale', 'giornoChiusura', 'giornoAddebito', 'ordine', 'anno', ...MESI_COLONNE]);
-const BOOLEANI = new Set(['comune', 'eliminato', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'attiva']);
+const BOOLEANI = new Set(['straordinaria', 'comune', 'eliminato', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'attiva']);
 
 // ---------- Da riga del foglio a oggetto ----------
 function cella(v: unknown, col: string): unknown {
