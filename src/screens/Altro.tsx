@@ -104,7 +104,7 @@ function StatoPatrimoniale() {
                   const v = saldoConto(c, s.movimenti);
                   const det = c.tipo === 'carta' && c.giornoChiusura
                     ? `Chiusura ${c.giornoChiusura >= 31 ? 'a fine mese' : ilGiorno(c.giornoChiusura)} · addebito ${ilGiorno(c.giornoAddebito ?? 0)}${c.addebitoMeseSuccessivo ? ' del mese dopo' : ''}`
-                    : TIPI_CONTO.find((t) => t.v === c.tipo)?.t;
+                    : c.membro ? "Debito della Famiglia verso il componente" : TIPI_CONTO.find((t) => t.v === c.tipo)?.t;
                   const cop = copertura.get(c.id);
                   const rischio = !!cop && (cop.netto < 0 || !!cop.primoScoperto);
                   return (
@@ -179,7 +179,7 @@ function Conti() {
         {s.conti.map((c) => (
           <button type="button" key={c.id} className="riga" onClick={() => setModifica(c)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left', opacity: c.attivo ? 1 : 0.5 }}>
             <Iniziali c={c} />
-            <div className="corpo"><div className="titolo">{c.nome}{c.attivo ? '' : ' (chiuso)'}</div><div className="sotto">{TIPI_CONTO.find((t) => t.v === c.tipo)?.t}</div></div>
+            <div className="corpo"><div className="titolo">{c.nome}{c.attivo ? '' : ' (chiuso)'}</div><div className="sotto">{c.membro ? "Spese anticipate" : TIPI_CONTO.find((t) => t.v === c.tipo)?.t}</div></div>
             <div className="importo num">{euro(saldoConto(c, s.movimenti), true)}</div>
           </button>
         ))}

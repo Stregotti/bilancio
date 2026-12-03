@@ -79,7 +79,7 @@ function ContoEconomicoVista() {
         {riga('Entrate', `+${euro(ce.entrate)}`, { color: 'var(--ok)' })}
         {riga(famiglia ? 'Spese' : 'Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
         {!famiglia && riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
-        {riga(`Risparmio netto${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
+        {riga(`${famiglia ? "Avanzo" : "Risparmio netto"}${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
       </section>
 
       {vista === 'mese'
