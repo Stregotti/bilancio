@@ -145,7 +145,7 @@ h2 { margin: 0; font-size: 15px; font-weight: 700; }
 .blocco .btn.largo { max-width: 320px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .lucchetto { width: 56px; height: 56px; border-radius: 16px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; }
 .link-btn { background: none; border: 0; color: var(--accent); font-weight: 600; font-size: 14px; min-height: 44px; padding: 0 12px; }
-.tastierino { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.pin-tastierino { display: flex; flex-direction: column; align-items: center; gap: 22px; }
 .pallini { display: flex; gap: 14px; height: 16px; }
 .pallini span { width: 14px; height: 14px; border-radius: 7px; border: 2px solid var(--accent); }
 .pallini span.pieno { background: var(--accent); }

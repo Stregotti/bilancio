@@ -24,7 +24,7 @@ export function Tastierino({ lunghezza, onCompleto, errore }: {
     if (n.length === lunghezza) setTimeout(() => { onCompleto(n); setPin(''); }, 120);
   };
   return (
-    <div className="tastierino">
+    <div className="pin-tastierino">
       <div className={`pallini${scuoti ? ' scuoti' : ''}`} aria-label={`${pin.length} cifre su ${lunghezza}`}>
         {Array.from({ length: lunghezza }, (_, i) => <span key={i} className={i < pin.length ? 'pieno' : ''} />)}
       </div>
