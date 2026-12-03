@@ -3,14 +3,14 @@
 // quando l'app torna in primo piano e qualche secondo dopo ogni modifica.
 import { useSyncExternalStore } from 'react';
 import { store, type Meta } from './store';
-import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione, Ricorrente } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Previsione, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { COLORI_CONTO } from './defaults';
 import { accedi, esci, googleConfigurato, tokenValido, TokenScaduto } from '../google/auth';
 import { aggiungiRighe, assicuraSchede, caricaSuDrive, creaFoglio, esisteExport, leggiSchede, riscriviScheda, scriviIntervalli, trovaFoglio } from '../google/foglio';
 import {
   SCHEDE, budgetARiga, categoriaValida, contoValido, impostazioniARighe, movimentoARiga, movimentoValido, oggettoARiga,
-  previsioneValida, ricorrenteValida, righeAImpostazioni, righeAOggetti, rigaABudget, type NomeScheda, type Nomi, type Valore,
+  notaValida, previsioneValida, ricorrenteValida, righeAImpostazioni, righeAOggetti, rigaABudget, type NomeScheda, type Nomi, type Valore,
 } from '../google/schema';
 import { confrontaRaccolta, unisciMovimenti } from './unione';
 
@@ -134,6 +134,8 @@ async function esegui() {
     const budgetRemoto = righeAOggetti(remoto.Budget).map(rigaABudget).filter((b): b is Budget => !!b);
     const previsioniRemote = righeAOggetti(remoto.Previsioni).filter(previsioneValida) as unknown as Previsione[];
     const ricorrentiRemote = righeAOggetti(remoto.Ricorrenti).filter(ricorrenteValida).map((o) => ({ attiva: true, automatica: false, ...(o as unknown as Ricorrente) }));
+    const noteRemote = righeAOggetti(remoto.Note).filter(notaValida).map((o) => ({ collegamento: 'nessuno', titolo: '', testo: '', ...(o as unknown as Nota) }) as Nota);
+    const noteUnite = unisciNote(locale.note, noteRemote);
     const { _meta: _x, ...impSenzaMeta } = impRemote as Record<string, unknown>;
 
     const vinc = {
@@ -169,6 +171,7 @@ async function esegui() {
     if (vinc.categorie === 'locale') await riscriviScheda(foglioId, 'Categorie', intestazioni('Categorie'), finale.categorie.map((c) => oggettoARiga(c as unknown as Record<string, unknown>, intestazioni('Categorie'))));
     if (vinc.budget === 'locale') await riscriviScheda(foglioId, 'Budget', intestazioni('Budget'), finale.budget.map((b) => budgetARiga(b, intestazioni('Budget'))));
     if (vinc.ricorrenti === 'locale') await riscriviScheda(foglioId, 'Ricorrenti', intestazioni('Ricorrenti'), finale.ricorrenti.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Ricorrenti'))));
+    if (!stesseNote(noteUnite, noteRemote)) await riscriviScheda(foglioId, 'Note', intestazioni('Note'), noteUnite.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Note'))));
     if (vinc.previsioni === 'locale') await riscriviScheda(foglioId, 'Previsioni', intestazioni('Previsioni'), finale.previsioni.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Previsioni'))));
     const metaCambiata = (Object.keys(metaFinale) as (keyof Meta)[]).some((k) => metaFinale[k] !== metaRemota[k]);
     if (vinc.impostazioni === 'locale' || metaCambiata) {
@@ -193,6 +196,7 @@ async function esegui() {
       ...(vinc.budget === 'remoto' ? { budget: finale.budget } : {}),
       ...(vinc.previsioni === 'remoto' ? { previsioni: finale.previsioni } : {}),
       ...(vinc.ricorrenti === 'remoto' ? { ricorrenti: finale.ricorrenti } : {}),
+      ...(() => { const n = unisciNote(ora.note, noteUnite); return stesseNote(n, ora.note) ? {} : { note: n }; })(),
       ...(vinc.impostazioni === 'remoto' ? { impostazioni: finale.impostazioni } : {}),
     }, metaFinale);
     await store.inviati(inviando);
@@ -241,4 +245,16 @@ async function exportMensile() {
   if (!(await esisteExport(nomeLayout))) await caricaSuDrive(nomeLayout, await layoutAnno(s, anno), MIME_XLSX);
   if (!(await esisteExport(nomeDati))) await caricaSuDrive(nomeDati, await tuttiIDati(s), MIME_XLSX);
   localStorage.setItem('bilancio.exportMensile', chiave);
+}
+
+// Note: unione per id, vince la versione modificata più di recente.
+function unisciNote(a: Nota[], b: Nota[]): Nota[] {
+  const perId = new Map<string, Nota>();
+  [...a, ...b].forEach((n) => { const x = perId.get(n.id); if (!x || n.modificatoIl > x.modificatoIl) perId.set(n.id, n); });
+  return [...perId.values()].sort((x, y) => x.creatoIl.localeCompare(y.creatoIl));
+}
+function stesseNote(a: Nota[], b: Nota[]): boolean {
+  if (a.length !== b.length) return false;
+  const v = new Map(b.map((n) => [n.id, n.modificatoIl]));
+  return a.every((n) => v.get(n.id) === n.modificatoIl);
 }

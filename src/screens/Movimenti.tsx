@@ -13,6 +13,7 @@ export function Movimenti({ soloComuni }: { soloComuni: boolean }) {
   const [comuni, setComuni] = useState(soloComuni);
   const p = spostaPeriodo(periodoDi(oggi(), g), delta, g);
   const nomeCat = new Map(s.categorie.map((c) => [c.id, c.nome]));
+  const conNota = new Set(s.note.filter((n) => !n.eliminato && n.collegamento === 'movimento').map((n) => n.collegatoA));
   const nomeConto = new Map(s.conti.map((c) => [c.id, c.nome]));
 
   const lista = useMemo(() => {
@@ -71,7 +72,7 @@ export function Movimenti({ soloComuni }: { soloComuni: boolean }) {
                   return (
                     <button type="button" key={m.id} className="riga" onClick={() => vai(`nuovo?id=${m.id}`)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>
                       <div className="corpo">
-                        <div className="titolo">{m.descrizione || nomeCat.get(m.categoriaId ?? '') || 'Giroconto'}</div>
+                        <div className="titolo">{m.descrizione || nomeCat.get(m.categoriaId ?? '') || 'Giroconto'}{conNota.has(m.id) && <span className="muted" style={{ marginLeft: 6, verticalAlign: -3 }} aria-label="con nota"><Icona nome="nota" size={15} /></span>}</div>
                         <div className="sotto">
                           {m.tipo === 'giroconto' ? `${nomeConto.get(m.contoId)} → ${nomeConto.get(m.contoDestId ?? '')}` : `${nomeCat.get(m.categoriaId ?? '') ?? ''} · ${nomeConto.get(m.contoId) ?? ''}`}
                           {m.comune ? ` · comune ${Math.round((m.quotaComune ?? 1) * 100)}%` : ''}

@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ElencoNote, NoteCollegate, SchedaNota } from './Note';
 import { impostaDefaultNascosti, impostaNascoste, useDefaultNascosti } from '../data/privacy';
 import {
   attivaBiometria, biometriaDisponibile, disattivaBiometria, disattivaBlocco, impostaDopoMinuti, impostaPin, pinCorretto, useConfigBlocco,
@@ -48,7 +49,8 @@ export function Altro({ sezione }: { sezione?: string }) {
   if (sezione === 'ricorrenti') return <Sottopagina titolo="Spese ricorrenti"><ElencoRicorrenti /></Sottopagina>;
   if (sezione === 'categorie') return <Sottopagina titolo="Categorie"><EditorCategorie /></Sottopagina>;
   if (sezione === 'drive') return <Sottopagina titolo="Google Drive"><PaginaDrive /></Sottopagina>;
-  if (sezione === 'nota') return <Sottopagina titolo="Nota integrativa"><div className="scheda vuoto">Le note collegate a movimenti, conti e periodi arrivano nella fase 1b.</div></Sottopagina>;
+  if (sezione === 'nota') return <Sottopagina titolo="Nota integrativa"><ElencoNote /></Sottopagina>;
+  if (sezione === 'nota-scheda') return <SchedaNota />;
   return <StatoPatrimoniale />;
 }
 
@@ -244,6 +246,7 @@ function FormConto({ conto, chiudi }: { conto: Conto; chiudi: () => void }) {
       <button type="button" className="btn pieno largo" onClick={salva}>Salva</button>
       {conto.nome && <button type="button" className="btn pericolo largo" onClick={async () => { await store.salvaConto({ ...c, attivo: !c.attivo }); toast(c.attivo ? 'Conto chiuso' : 'Conto riaperto'); chiudi(); }}>{c.attivo ? 'Chiudi conto (resta nello storico)' : 'Riapri conto'}</button>}
       <button type="button" className="btn bordo largo" onClick={chiudi}>Annulla</button>
+      {s.conti.some((x) => x.id === conto.id) && <NoteCollegate collegamento="conto" a={conto.id} />}
     </Sottopagina>
   );
 }

@@ -94,6 +94,20 @@ export interface Ricorrente {
   attiva: boolean;
 }
 
+// Nota integrativa: istruzioni, criteri e note libere, eventualmente collegate a qualcosa.
+export type CollegamentoNota = 'nessuno' | 'movimento' | 'conto' | 'categoria' | 'periodo';
+export interface Nota {
+  id: string;
+  titolo: string;
+  testo: string;
+  collegamento: CollegamentoNota;
+  collegatoA?: string; // id di movimento / conto / categoria, oppure AAAA-MM per un mese
+  fissata?: boolean;   // istruzioni e criteri: in cima all'elenco
+  creatoIl: string;
+  modificatoIl: string;
+  eliminato?: boolean;
+}
+
 export interface Impostazioni {
   giornoInizioPeriodo: number; // 1–31
   obiettivoRisparmio: number; // 0–1

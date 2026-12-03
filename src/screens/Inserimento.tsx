@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { NoteCollegate } from './Note';
 import { store, useStato } from '../data/store';
 import type { Movimento, TipoMovimento } from '../data/types';
 import { euro, oggi, euroVisibile } from '../data/calc';
@@ -182,6 +183,8 @@ export function Inserimento({ id }: { id?: string | null }) {
             {rettifica && <div className="small muted">Rettifica: l'importo riduce la spesa di questa categoria (rimborsi, resi, ammanchi recuperati).</div>}
           </>
         )}
+
+        {esistente && <NoteCollegate collegamento="movimento" a={esistente.id} titolo="Note" compatta />}
 
         <div className="piede-inserimento">
           <div className="tastierino">

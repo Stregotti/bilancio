@@ -2,8 +2,9 @@
 // macro-categoria e avanzo a budget), più SPESE, ENTRATE, CashFlow e Movimenti. Formule vere, con il valore
 // già calcolato, così il file si legge anche dove le formule non vengono ricalcolate.
 import type { Stato } from '../data/store';
-import type { Categoria, Movimento } from '../data/types';
-import { budgetVoce, cashFlow, contoEconomico, MESI, periodo, quotaPersonale, ultimoGiorno } from '../data/calc';
+import type { Categoria, Movimento, Nota } from '../data/types';
+import { etichettaCollegamento } from '../data/note';
+import { budgetVoce, cashFlow, contoEconomico, euroVisibile, MESI, periodo, quotaPersonale, ultimoGiorno } from '../data/calc';
 import { colonna, creaXlsx, nuovoFoglio, rif, scrivi, serieData, type Foglio } from './xlsx';
 
 const Mese = (i: number) => MESI[i].charAt(0).toUpperCase() + MESI[i].slice(1);
@@ -222,7 +223,27 @@ export function layoutAnno(s: Stato, anno: number): Promise<Uint8Array> {
   // ---------- Movimenti dell'anno ----------
   const mv = tabellaMovimenti(s, delAnno, 'Movimenti');
 
-  return creaXlsx([...fogli, sp, en, cf, mv]);
+  // Nota integrativa: note dei mesi e dei movimenti dell'anno, più quelle generali (istruzioni, conti, categorie).
+  const idAnno = new Set(delAnno.map((m) => m.id));
+  const note = s.note.filter((n) => !n.eliminato && (
+    n.collegamento === 'periodo' ? (n.collegatoA ?? '').startsWith(`${anno}-`) : n.collegamento === 'movimento' ? idAnno.has(n.collegatoA ?? '') : true));
+  return creaXlsx([...fogli, sp, en, cf, mv, ...(note.length ? [tabellaNote(s, note)] : [])]);
+}
+
+function tabellaNote(s: Stato, note: Nota[]): Foglio {
+  const f = nuovoFoglio('Nota integrativa');
+  ['Titolo', 'Testo', 'Collegata a', 'Istruzione', 'Ultima modifica'].forEach((t, i) => scrivi(f, i + 1, 1, { v: t, s: 'intestazione' }));
+  [...note].sort((a, b) => Number(!!b.fissata) - Number(!!a.fissata) || (a.collegatoA ?? '').localeCompare(b.collegatoA ?? '') || a.creatoIl.localeCompare(b.creatoIl)).forEach((n, i) => {
+    const r = i + 2;
+    scrivi(f, 1, r, { v: n.titolo, s: 'grassetto' });
+    scrivi(f, 2, r, { v: n.testo, s: 'acapo' });
+    scrivi(f, 3, r, etichettaCollegamento(n, s, euroVisibile) ?? '');
+    scrivi(f, 4, r, n.fissata ? 'sì' : '');
+    scrivi(f, 5, r, { v: serieData(n.modificatoIl.slice(0, 10)), s: 'data' });
+  });
+  f.larghezze = { 1: 28, 2: 70, 3: 34, 4: 10, 5: 14 };
+  f.blocca = { righe: 1, colonne: 0 };
+  return f;
 }
 
 function tabellaMovimenti(s: Stato, movimenti: Movimento[], nome: string): Foglio {
@@ -264,5 +285,6 @@ export function tuttiIDati(s: Stato): Promise<Uint8Array> {
     tab('Budget', s.budget.map((b) => ({ id: b.id, anno: b.anno, livello: b.livello, chiave: b.chiave, ...Object.fromEntries(b.mensile.map((v, i) => [MESI[i].slice(0, 3), v])) })), ['id', 'anno', 'livello', 'chiave', ...MESI.map((m) => m.slice(0, 3))]),
     tab('Previsioni', s.previsioni as never, ['periodo', 'voce', 'importo', 'straordinaria', 'data', 'nota']),
     tab('Ricorrenti', s.ricorrenti as never, ['descrizione', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'causale', 'frequenza', 'inizio', 'fine', 'automatica', 'attiva']),
+    tabellaNote(s, s.note.filter((n) => !n.eliminato)),
   ]);
 }

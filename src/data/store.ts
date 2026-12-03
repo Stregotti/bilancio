@@ -1,6 +1,6 @@
 // Archivio locale sul telefono (IndexedDB). In seguito si sincronizzerà con il Google Sheet della contabilità.
 import { useSyncExternalStore } from 'react';
-import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione, Ricorrente } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Previsione, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { CATEGORIE_NUOVE, categorieDefault } from './defaults';
 
@@ -30,6 +30,7 @@ export interface Stato {
   budget: Budget[];
   previsioni: Previsione[];
   ricorrenti: Ricorrente[];
+  note: Nota[];
   impostazioni: Impostazioni;
 }
 
@@ -60,7 +61,7 @@ export const nuovoId = () =>
   (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 class Store {
-  private stato: Stato = { pronto: false, meta: {}, drive: {}, daInviare: [], movimenti: [], conti: [], categorie: [], budget: [], previsioni: [], ricorrenti: [], impostazioni: IMPOSTAZIONI_DEFAULT };
+  private stato: Stato = { pronto: false, meta: {}, drive: {}, daInviare: [], movimenti: [], conti: [], categorie: [], budget: [], previsioni: [], ricorrenti: [], note: [], impostazioni: IMPOSTAZIONI_DEFAULT };
   private ascoltatori = new Set<() => void>();
   // Chiamata dopo ogni modifica fatta dall'utente (la sincronizzazione la usa per partire).
   onModifica: () => void = () => {};
@@ -122,6 +123,7 @@ class Store {
       budget: (await this.kvGet<Budget[]>('budget')) ?? [],
       previsioni: (await this.kvGet<Previsione[]>('previsioni')) ?? [],
       ricorrenti: (await this.kvGet<Ricorrente[]>('ricorrenti')) ?? [],
+      note: (await this.kvGet<Nota[]>('note')) ?? [],
       impostazioni: { ...IMPOSTAZIONI_DEFAULT, ...((await this.kvGet<Impostazioni>('impostazioni')) ?? {}) },
       meta: (await this.kvGet<Meta>('meta')) ?? {},
       drive: (await this.kvGet<StatoDrive>('drive')) ?? {},
@@ -177,6 +179,21 @@ class Store {
     await this.tocca('previsioni');
   }
 
+  // Note: unione per id (vince la modifica più recente), come i movimenti.
+  async salvaNota(n: Omit<Nota, 'id' | 'creatoIl' | 'modificatoIl'> & { id?: string; creatoIl?: string }) {
+    const ora = new Date().toISOString();
+    const nota: Nota = { ...n, id: n.id ?? `nota-${nuovoId()}`, creatoIl: n.creatoIl ?? ora, modificatoIl: ora };
+    const note = [...this.stato.note.filter((x) => x.id !== nota.id), nota];
+    await this.kvSet('note', note);
+    this.imposta({ note });
+    this.onModifica();
+    return nota;
+  }
+  async eliminaNota(id: string) {
+    const n = this.stato.note.find((x) => x.id === id);
+    if (n) await this.salvaNota({ ...n, eliminato: true });
+  }
+
   async salvaRicorrente(r: Ricorrente) {
     const ricorrenti = [...this.stato.ricorrenti.filter((x) => x.id !== r.id), r];
     await this.kvSet('ricorrenti', ricorrenti);
@@ -213,7 +230,7 @@ class Store {
   }
 
   // Applica i dati arrivati dal foglio Google, senza segnarli come modifiche locali.
-  async applicaRemoto(dati: Partial<Pick<Stato, 'movimenti' | 'conti' | 'categorie' | 'budget' | 'previsioni' | 'ricorrenti' | 'impostazioni'>>, meta: Meta) {
+  async applicaRemoto(dati: Partial<Pick<Stato, 'movimenti' | 'conti' | 'categorie' | 'budget' | 'previsioni' | 'ricorrenti' | 'note' | 'impostazioni'>>, meta: Meta) {
     const db = await this.db!;
     const tx = db.transaction(['movimenti', 'kv'], 'readwrite');
     if (dati.movimenti) {
@@ -227,6 +244,7 @@ class Store {
     if (dati.budget) kv.put(dati.budget, 'budget');
     if (dati.previsioni) kv.put(dati.previsioni, 'previsioni');
     if (dati.ricorrenti) kv.put(dati.ricorrenti, 'ricorrenti');
+    if (dati.note) kv.put(dati.note, 'note');
     if (dati.impostazioni) kv.put(dati.impostazioni, 'impostazioni');
     const nuovaMeta = { ...this.stato.meta, ...meta };
     kv.put(nuovaMeta, 'meta');
@@ -235,7 +253,7 @@ class Store {
   }
 
   // Sostituisce tutti i dati (usato da "dati di esempio" e, in futuro, dalla sincronizzazione).
-  async sostituisciTutto(dati: Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInviare' | 'previsioni' | 'ricorrenti'> & { previsioni?: Previsione[]; ricorrenti?: Ricorrente[] }) {
+  async sostituisciTutto(dati: Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInviare' | 'previsioni' | 'ricorrenti' | 'note'> & { previsioni?: Previsione[]; ricorrenti?: Ricorrente[]; note?: Nota[] }) {
     const db = await this.db!;
     const tx = db.transaction(['movimenti', 'kv'], 'readwrite');
     const ms = tx.objectStore('movimenti');
@@ -247,6 +265,7 @@ class Store {
     kv.put(dati.budget, 'budget');
     kv.put(dati.previsioni ?? [], 'previsioni');
     kv.put(dati.ricorrenti ?? [], 'ricorrenti');
+    kv.put(dati.note ?? [], 'note');
     kv.put(dati.impostazioni, 'impostazioni');
     kv.put({}, 'meta');
     kv.put([], 'daInviare');
@@ -254,7 +273,7 @@ class Store {
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
-    this.imposta({ ...dati, previsioni: dati.previsioni ?? [], ricorrenti: dati.ricorrenti ?? [], meta: {}, daInviare: [], pronto: true });
+    this.imposta({ ...dati, previsioni: dati.previsioni ?? [], ricorrenti: dati.ricorrenti ?? [], note: dati.note ?? [], meta: {}, daInviare: [], pronto: true });
   }
 
   // File di avvio (conti, categorie, budget, movimenti, impostazioni) preparato a partire dall'Excel.

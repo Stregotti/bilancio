@@ -1,9 +1,11 @@
 import { useMemo, useState, type CSSProperties } from 'react';
+import { NoteCollegate, etichettaCollegamento, noteAttive } from './Note';
+const chiaveMese = (anno: number, i: number) => `${anno}-${String(i + 1).padStart(2, '0')}`;
 import { useStato } from '../data/store';
 import {
   budgetVoce, contoEconomico, euro, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi, periodo, periodoDi, statoBudget, MESI_BREVI,
 } from '../data/calc';
-import { Selettore, TestataChiara, classeStato } from '../ui/comuni';
+import { Icona, Selettore, TestataChiara, classeStato, vai } from '../ui/comuni';
 import { CashFlowVista } from './CashFlow';
 import { StoricoVista } from './Storico';
 
@@ -47,7 +49,7 @@ function ContoEconomicoVista() {
     const speso = ce.perMacro.get(m) ?? 0;
     const budget = budgetVoce(s.budget, s.categorie, anno, 'macro', m, mesi);
     const subs = s.categorie.filter((c) => c.tipo === 'spesa' && c.macro === m).map((c) => ({
-      nome: c.nome, speso: ce.perCategoria.get(c.id) ?? 0, budget: budgetVoce(s.budget, s.categorie, anno, 'sotto', c.id, mesi),
+      id: c.id, nome: c.nome, speso: ce.perCategoria.get(c.id) ?? 0, budget: budgetVoce(s.budget, s.categorie, anno, 'sotto', c.id, mesi),
     })).filter((x) => x.speso !== 0 || x.budget !== null);
     return { m, speso, budget, subs };
   }).filter((x) => x.speso !== 0 || x.budget !== null);
@@ -58,6 +60,10 @@ function ContoEconomicoVista() {
   const max = Math.max(...perMese, budgetMese, 1) * 1.1;
 
   const tasso = ce.entrate >= 100 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
+  const chiaviMesi = new Set(mesi.map((i) => chiaveMese(anno, i)));
+  const noteMesi = noteAttive(s).filter((n) => n.collegamento === 'periodo' && chiaviMesi.has(n.collegatoA ?? '')).sort((x, y) => (x.collegatoA ?? '').localeCompare(y.collegatoA ?? ''));
+  const noteCat = new Map<string, string[]>();
+  noteAttive(s).filter((n) => n.collegamento === 'categoria').forEach((n) => noteCat.set(n.collegatoA!, [...(noteCat.get(n.collegatoA!) ?? []), n.id]));
   const riga = (t: string, v: string, extra: CSSProperties = {}) => (
     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, ...extra }}><span>{t}</span><span className="num">{v}</span></div>
   );
@@ -73,6 +79,19 @@ function ContoEconomicoVista() {
         {riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
         {riga(`Risparmio netto${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
       </section>
+
+      {vista === 'mese'
+        ? <NoteCollegate collegamento="periodo" a={chiaveMese(anno, corrente.mese)} titolo="Note del mese" compatta />
+        : noteMesi.length > 0 && (
+          <section className="sezione" style={{ gap: 6 }}>
+            <h2>Note dei mesi</h2>
+            <div className="scheda">{noteMesi.map((n) => (
+              <button type="button" key={n.id} className="riga" onClick={() => vai(`altro/nota-scheda?id=${n.id}`)} style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }}>
+                <div className="corpo"><div className="titolo">{n.titolo || n.testo.split('\n')[0]}</div><div className="sotto">{etichettaCollegamento(n, s)}</div></div>
+              </button>
+            ))}</div>
+          </section>
+        )}
 
       <section className="sezione">
         <div className="sezione-titolo"><h2>Budget vs consuntivo</h2><span className="small muted">tocca per il dettaglio</span></div>
@@ -101,7 +120,7 @@ function ContoEconomicoVista() {
                     {subs.length === 0 && <div className="small muted">Nessun dettaglio.</div>}
                     {subs.map((x) => (
                       <div key={x.nome} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                        <span>{x.nome}</span>
+                        <span>{x.nome}{noteCat.has(x.id) && <button type="button" className="link" aria-label={`Note su ${x.nome}`} style={{ marginLeft: 6, verticalAlign: -3, color: 'var(--accent)' }} onClick={() => vai(noteCat.get(x.id)!.length === 1 ? `altro/nota-scheda?id=${noteCat.get(x.id)![0]}` : 'altro/nota')}><Icona nome="nota" size={15} /></button>}</span>
                         <span className="num"><span className="muted">{euro(x.speso)}{x.budget !== null ? ` / ${euro(x.budget)}` : ''}</span>{' '}
                           {x.budget ? <b className={`${classeStato(statoBudget(x.speso, x.budget))}-text`}>{Math.round((x.speso / x.budget) * 100)}%</b> : null}
                         </span>
