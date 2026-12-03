@@ -1,7 +1,7 @@
 // Archivio locale sul telefono (IndexedDB), uno per contabilità (Personale e Famiglia), sincronizzato con il
 // Google Sheet di ciascuna. `store` e `useStato` lavorano sulla contabilità attiva, scelta in alto nell'app.
 import { useSyncExternalStore } from 'react';
-import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Posizione, Previsione, Ricorrente } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Posizione, Previsione, Proposta, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { CATEGORIE_NUOVE, categorieDefault, categorieFamigliaDefault } from './defaults';
 
@@ -33,6 +33,8 @@ export interface Stato {
   previsioni: Previsione[];
   ricorrenti: Ricorrente[];
   note: Nota[];
+  proposte: Proposta[]; // spese proposte dalle email (solo contabilità personale)
+  esitiProposte: Record<string, Pick<Proposta, 'stato' | 'movimentoId'>>; // decisioni non ancora scritte sul foglio
   patrimonio: Posizione[];
   impostazioni: Impostazioni;
 }
@@ -65,7 +67,7 @@ export const nuovoId = () =>
   (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
 export class Store {
-  private stato: Stato = { pronto: false, meta: {}, drive: {}, daInviare: [], movimenti: [], conti: [], categorie: [], budget: [], previsioni: [], ricorrenti: [], note: [], patrimonio: [], impostazioni: IMPOSTAZIONI_DEFAULT };
+  private stato: Stato = { pronto: false, meta: {}, drive: {}, daInviare: [], movimenti: [], conti: [], categorie: [], budget: [], previsioni: [], ricorrenti: [], note: [], proposte: [], esitiProposte: {}, patrimonio: [], impostazioni: IMPOSTAZIONI_DEFAULT };
   private ascoltatori = new Set<() => void>();
   // Chiamata dopo ogni modifica fatta dall'utente (la sincronizzazione la usa per partire).
   onModifica: () => void = () => {};
@@ -130,6 +132,8 @@ export class Store {
       previsioni: (await this.kvGet<Previsione[]>('previsioni')) ?? [],
       ricorrenti: (await this.kvGet<Ricorrente[]>('ricorrenti')) ?? [],
       note: (await this.kvGet<Nota[]>('note')) ?? [],
+      proposte: (await this.kvGet<Proposta[]>('proposte')) ?? [],
+      esitiProposte: (await this.kvGet<Record<string, Pick<Proposta, 'stato' | 'movimentoId'>>>('esitiProposte')) ?? {},
       patrimonio: (await this.kvGet<Posizione[]>('patrimonio')) ?? [],
       impostazioni: { ...IMPOSTAZIONI_DEFAULT, ...((await this.kvGet<Impostazioni>('impostazioni')) ?? {}) },
       meta: (await this.kvGet<Meta>('meta')) ?? {},
@@ -281,6 +285,26 @@ export class Store {
     this.imposta({ drive });
   }
 
+  // Proposte dalle email: la decisione (registrata o scartata) vale subito sul telefono e va sul foglio alla sincronizzazione.
+  async esitoProposta(id: string, esito: Pick<Proposta, 'stato' | 'movimentoId'>) {
+    const esitiProposte = { ...this.stato.esitiProposte, [id]: esito };
+    const proposte = this.stato.proposte.map((p) => (p.id === id ? { ...p, ...esito } : p));
+    await this.kvSet('esitiProposte', esitiProposte);
+    await this.kvSet('proposte', proposte);
+    this.imposta({ esitiProposte, proposte });
+    this.onModifica();
+  }
+
+  /** Proposte lette dal foglio; gli esiti già scritti escono dall'elenco delle decisioni da inviare. */
+  async applicaProposte(proposte: Proposta[], scritti: string[]) {
+    const esitiProposte = { ...this.stato.esitiProposte };
+    scritti.forEach((id) => delete esitiProposte[id]);
+    const conEsiti = proposte.map((p) => (esitiProposte[p.id] ? { ...p, ...esitiProposte[p.id] } : p));
+    await this.kvSet('esitiProposte', esitiProposte);
+    await this.kvSet('proposte', conEsiti);
+    this.imposta({ esitiProposte, proposte: conEsiti });
+  }
+
   // Applica i dati arrivati dal foglio Google, senza segnarli come modifiche locali.
   async applicaRemoto(dati: Partial<Pick<Stato, 'movimenti' | 'conti' | 'categorie' | 'budget' | 'previsioni' | 'ricorrenti' | 'note' | 'patrimonio' | 'impostazioni'>>, meta: Meta) {
     const db = await this.db!;
@@ -306,7 +330,7 @@ export class Store {
   }
 
   // Sostituisce tutti i dati (usato da "dati di esempio" e, in futuro, dalla sincronizzazione).
-  async sostituisciTutto(dati: Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInviare' | 'previsioni' | 'ricorrenti' | 'note' | 'patrimonio'> & { previsioni?: Previsione[]; ricorrenti?: Ricorrente[]; note?: Nota[]; patrimonio?: Posizione[] }) {
+  async sostituisciTutto(dati: Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInviare' | 'previsioni' | 'ricorrenti' | 'note' | 'patrimonio' | 'proposte' | 'esitiProposte'> & { previsioni?: Previsione[]; ricorrenti?: Ricorrente[]; note?: Nota[]; patrimonio?: Posizione[] }) {
     const db = await this.db!;
     const tx = db.transaction(['movimenti', 'kv'], 'readwrite');
     const ms = tx.objectStore('movimenti');

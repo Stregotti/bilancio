@@ -165,3 +165,21 @@ export const IMPOSTAZIONI_DEFAULT: Impostazioni = {
   obiettivoRisparmio: 0.2,
   pmlUsaPeriodo: false,
 };
+
+// Spesa proposta da un'email (bolletta, avviso di addebito…): la scrive nel foglio lo script di Gmail, l'utente
+// la conferma (diventa un movimento) o la scarta.
+export interface Proposta {
+  id: string;            // id del messaggio Gmail
+  ricevutaIl: string;    // data e ora dell'email
+  mittente: string;      // nome del fornitore (es. dalla regola dello script)
+  oggetto?: string;
+  importo?: number;      // se lo script non l'ha trovato, va scritto a mano
+  scadenza?: string;     // AAAA-MM-GG: data prevista dell'addebito
+  contabilita?: 'personale' | 'famiglia'; // suggerita dalla regola
+  categoriaSuggerita?: string; // nome della categoria suggerita
+  contoSuggerito?: string;     // nome del conto suggerito
+  stato: 'nuova' | 'accettata' | 'scartata';
+  movimentoId?: string;
+  link?: string;         // apre l'email in Gmail
+  riga?: number;         // riga nel foglio (solo sul telefono)
+}

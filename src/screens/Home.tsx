@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useContabilita, useStato } from '../data/store';
+import { useContabilita, useStato, useStatoDi } from '../data/store';
 import { SceltaContabilita } from './Famiglia';
 import { debitiFamiglia } from '../data/famiglia';
 import { famigliaImpostata } from '../data/sync';
@@ -41,6 +41,8 @@ export function Home() {
   const tasso = ce.entrate >= 100 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
 
   const daFare: { titolo: string; sotto: string; azione: string; vai: string }[] = [];
+  const proposte = useStatoDi('personale').proposte.filter((p) => p.stato === 'nuova');
+  if (proposte.length) daFare.push({ titolo: `${proposte.length === 1 ? 'Una spesa' : `${proposte.length} spese`} dalle email`, sotto: proposte.slice(0, 2).map((p) => `${p.mittente}${p.importo ? ` ${euro(p.importo)}` : ''}`).join(' · ') + (proposte.length > 2 ? '…' : ''), azione: 'Conferma', vai: 'proposte' });
   if (!famiglia && credito > 0.004) daFare.push({ titolo: 'Saldo con Famiglia', sotto: `${euro(credito)} a tuo credito`, azione: 'Regola', vai: famigliaImpostata() ? 'altro/regola' : 'movimenti?comuni=1' });
   if (famiglia) for (const d of debiti) daFare.push({ titolo: `Spese anticipate da ${d.nome}`, sotto: `${euro(d.importo)} da rimborsare o lasciare come contributo`, azione: 'Regola', vai: 'altro/regola' });
   if (s.conti.length === 0) daFare.push({ titolo: 'Aggiungi i tuoi conti', sotto: 'Conti correnti, carte, contanti', azione: 'Apri', vai: 'altro/conti' });

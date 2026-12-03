@@ -3,7 +3,7 @@
 // quando l'app torna in primo piano e qualche secondo dopo ogni modifica.
 import { useSyncExternalStore } from 'react';
 import { store, storeFamiglia, storePersonale, type Meta, type NomeContabilita, type Store } from './store';
-import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Posizione, Previsione, Ricorrente } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Posizione, Previsione, Proposta, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { COLORI_CONTO } from './defaults';
 import { accedi, esci, googleConfigurato, tokenValido, TokenScaduto } from '../google/auth';
@@ -212,6 +212,17 @@ async function sincronizzaContabilita(st: Store) {
     const metaCambiata = (Object.keys(metaFinale) as (keyof Meta)[]).some((k) => metaFinale[k] !== metaRemota[k]);
     if (vinc.impostazioni === 'locale' || metaCambiata) {
       await riscriviScheda(foglioId, 'Impostazioni', ['chiave', 'valore'], [...impostazioniARighe(finale.impostazioni), ['_meta', JSON.stringify(metaFinale)]]);
+    }
+
+    // 5b. Proposte dalle email (le scrive lo script di Gmail nel foglio personale): invio le decisioni prese sul telefono.
+    if (st.contabilita === 'personale') {
+      const hP = intestazioni('Proposte');
+      if (remoto.Proposte.length === 0) await scriviIntervalli(foglioId, [{ range: 'Proposte!A1', values: [hP] }]);
+      const righeP = righeAOggetti(remoto.Proposte).map((o, i) => ({ stato: 'nuova', ...(o as unknown as Proposta), riga: i + 2 }) as Proposta).filter((p) => p.id);
+      const esiti = st.get().esitiProposte;
+      const daScrivere = righeP.filter((p) => esiti[p.id] && (p.stato !== esiti[p.id].stato || (p.movimentoId ?? '') !== (esiti[p.id].movimentoId ?? '')));
+      await scriviIntervalli(foglioId, daScrivere.map((p) => ({ range: `Proposte!A${p.riga}`, values: [oggettoARiga({ ...p, ...esiti[p.id] } as unknown as Record<string, unknown>, hP)] })));
+      await st.applicaProposte(righeP, Object.keys(esiti));
     }
 
     // 6. Aggiorno il telefono con ciò che è arrivato dal foglio, senza perdere quanto inserito nel frattempo.

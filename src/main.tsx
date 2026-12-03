@@ -10,6 +10,7 @@ import { Inserimento } from './screens/Inserimento';
 import { Movimenti } from './screens/Movimenti';
 import { Bilancio, BudgetCashFlow, Report } from './screens/Report';
 import { Patrimonio } from './screens/Patrimonio';
+import { Proposte } from './screens/Proposte';
 import { Altro } from './screens/Altro';
 import { avviaSincronizzazioneAutomatica } from './data/sync';
 import { generaAutomatiche } from './data/scadenze';
@@ -47,6 +48,7 @@ function App() {
         : sezione === 'bilancio' ? <Bilancio />
         : sezione === 'budget' ? <BudgetCashFlow key={parametri.get('cf') ?? ''} cashFlow={parametri.get('cf') === '1'} />
         : sezione === 'patrimonio' ? <Patrimonio key={parametri.get('conti') ?? ''} conti={parametri.get('conti') === '1'} />
+        : sezione === 'proposte' ? <Proposte />
         : sezione === 'report' ? <Report />
         : sezione === 'altro' ? <Altro sezione={sotto} />
         : <Home />}
