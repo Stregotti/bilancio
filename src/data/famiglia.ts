@@ -24,6 +24,8 @@ function specchio(m: Movimento): Omit<Movimento, 'creatoIl' | 'modificatoIl'> | 
   const io = storePersonale.get().impostazioni.membroId;
   const fam = storeFamiglia.get();
   if (!io) return null;
+  // Storico caricato da file di avvio (riepiloghi mensili): già presente nella Famiglia o anteriore, non va rispecchiato.
+  if (m.id.startsWith('storico-')) return null;
   if (m.tipo === 'spesa' && m.comune) {
     const anticipi = contoAnticipi(io, fam.conti);
     if (!anticipi) return null;
