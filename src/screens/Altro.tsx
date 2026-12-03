@@ -31,7 +31,7 @@ import type { Pacchetto } from '../data/store';
 declare const __DATA_BUILD__: string;
 
 const TIPI_CONTO: { v: TipoConto; t: string }[] = [
-  { v: 'cc', t: 'Conto corrente' }, { v: 'carta', t: 'Carta di credito' }, { v: 'contanti', t: 'Contanti' },
+  { v: 'cc', t: 'Conto corrente operativo' }, { v: 'carta', t: 'Carta di credito' }, { v: 'contanti', t: 'Contanti' },
   { v: 'deposito', t: 'Conto deposito' }, { v: 'temporaneo', t: 'Temporaneo (es. trasferte)' },
 ];
 

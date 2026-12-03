@@ -1,5 +1,5 @@
 // Patrimonio: netto, composizione per classe, cuscinetti di disponibilità, posizioni con capitale e andamento.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { store, useContabilita, useStato, useStatoDi } from '../data/store';
 import type { ClassePatrimonio, PianoRate, Posizione } from '../data/types';
 import { contoEconomico, euro, euroVisibile, MESI_BREVI, nelPeriodo, saldoConto } from '../data/calc';
@@ -121,6 +121,15 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
     { titolo: 'Previdenza', classi: ['previdenza'] }, { titolo: 'Immobiliare', classi: ['immobiliare', 'debito'] }, { titolo: 'Altro', classi: ['altro'] },
   ];
   const chiusePos = s.patrimonio.filter((p) => !p.eliminato && p.chiusa);
+  const contiAttivi = s.conti.filter((c) => c.attivo && c.nelPatrimonio).map((c) => ({ id: c.id, nome: c.nome, tipo: c.tipo, membro: c.membro, v: saldoConto(c, s.movimenti) }));
+  const gruppiConti = [
+    { titolo: 'Conti correnti', conti: contiAttivi.filter((c) => !c.membro && (c.tipo === 'cc' || c.tipo === 'temporaneo')) },
+    { titolo: 'Conti deposito', conti: contiAttivi.filter((c) => !c.membro && c.tipo === 'deposito') },
+    { titolo: 'Contanti', conti: contiAttivi.filter((c) => !c.membro && c.tipo === 'contanti') },
+    { titolo: 'Carte di credito', conti: contiAttivi.filter((c) => !c.membro && c.tipo === 'carta') },
+    { titolo: 'Spese anticipate dai componenti', conti: contiAttivi.filter((c) => c.membro) },
+  ].filter((g) => g.conti.length > 0).map((g) => ({ ...g, conti: [...g.conti].sort((a, b) => alfa(a.nome, b.nome)), tot: g.conti.reduce((t, c) => t + c.v, 0) }));
+  const totConti = gruppiConti.reduce((t, g) => t + g.tot, 0) + (contab === 'personale' ? r.perClasse.famiglia : 0);
 
   return (
     <>
@@ -147,12 +156,18 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
         </div>
 
         <section className="sezione" style={{ gap: 6 }}>
-          <div className="sezione-titolo"><h2>Liquidità e conti</h2><button type="button" className="link" onClick={vaiConti}>Dettaglio conti</button></div>
+          <div className="sezione-titolo"><h2>Liquidità e conti</h2><span className="small num">{euro(totConti)}</span></div>
           <div className="scheda">
-            {s.conti.filter((c) => c.attivo && c.nelPatrimonio).map((c) => (
-              <div key={c.id} className="riga"><div className="corpo"><div className="titolo">{c.nome}</div><div className="sotto">{c.tipo === 'deposito' ? 'Conto deposito' : c.membro ? 'Debito verso il componente' : c.tipo === 'carta' ? 'Carta' : 'Liquidità'}</div></div><div className="importo num">{euro(saldoConto(c, s.movimenti))}</div></div>
+            {gruppiConti.map((g) => (
+              <Gruppo key={g.titolo} titolo={g.titolo} sotto={g.conti.length === 1 ? g.conti[0].nome : `${g.conti.length} conti`} valore={g.tot}>
+                {g.conti.map((c) => (
+                  <button type="button" key={c.id} className="riga" onClick={vaiConti} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>
+                    <div className="corpo"><div className="titolo">{c.nome}</div></div><div className="importo num">{euro(c.v)}</div>
+                  </button>
+                ))}
+              </Gruppo>
             ))}
-            {contab === 'personale' && r.perClasse.famiglia !== 0 && <div className="riga"><div className="corpo"><div className="titolo">Quota Famiglia</div><div className="sotto">Patrimonio netto della Famiglia, senza i fondi vincolati</div></div><div className="importo num">{euro(r.perClasse.famiglia)}</div></div>}
+            {contab === 'personale' && r.perClasse.famiglia !== 0 && <div className="riga"><span style={{ width: 16 }} /><div className="corpo"><div className="titolo">Quota Famiglia</div><div className="sotto">Patrimonio netto della Famiglia, senza i fondi vincolati</div></div><div className="importo num">{euro(r.perClasse.famiglia)}</div></div>}
           </div>
         </section>
 
@@ -162,10 +177,26 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
           const tot = lista.reduce((t, p) => t + valorePrudente(p), 0);
           const cap = lista.filter((p) => p.capitale !== undefined && p.classe !== 'debito').reduce((t, p) => t + (p.capitale ?? 0), 0);
           const val = lista.filter((p) => p.capitale !== undefined && p.classe !== 'debito').reduce((t, p) => t + valore(p), 0);
+          const sottogruppi = g.titolo === 'Investimenti' ? perTipo(lista) : g.titolo === 'Start-up' ? perStato(lista) : null;
           return (
             <section key={g.titolo} className="sezione" style={{ gap: 6 }}>
               <div className="sezione-titolo"><h2>{g.titolo}</h2><span className="small num">{euro(tot)}{cap > 0 && g.titolo !== 'Immobiliare' ? ` · ${val - cap >= 0 ? '+' : '−'}${euro(Math.abs(val - cap))}` : ''}</span></div>
-              <div className="scheda">{lista.map((p) => <RigaPosizione key={p.id} p={p} />)}</div>
+              <div className="scheda">
+                {sottogruppi
+                  ? sottogruppi.map((sg) => {
+                    const tSg = sg.pos.reduce((t, p) => t + valorePrudente(p), 0);
+                    const capSg = sg.pos.filter((p) => p.capitale !== undefined).reduce((t, p) => t + (p.capitale ?? 0), 0);
+                    const valSg = sg.pos.filter((p) => p.capitale !== undefined).reduce((t, p) => t + valore(p), 0);
+                    const conta = `${sg.pos.length} ${g.titolo === 'Start-up' ? 'start-up' : sg.pos.length === 1 ? 'posizione' : 'posizioni'}`;
+                    const sotto = g.titolo === 'Start-up' ? `${conta}${capSg > 0 ? ` · investito ${euro(capSg)}` : ''}` : conta;
+                    return (
+                      <Gruppo key={sg.nome} titolo={sg.nome} sotto={sotto} valore={tSg} delta={g.titolo === 'Investimenti' && capSg > 0 ? valSg - capSg : null}>
+                        {sg.pos.map((p) => <RigaPosizione key={p.id} p={p} />)}
+                      </Gruppo>
+                    );
+                  })
+                  : lista.map((p) => <RigaPosizione key={p.id} p={p} />)}
+              </div>
               {g.titolo === 'Start-up' && r.possibileRecupero > 0 && <p className="small muted" style={{ margin: 0 }}>Le start-up compromesse non contano nel patrimonio: possibile recupero stimato {euro(r.possibileRecupero)}.</p>}
             </section>
           );
@@ -182,13 +213,61 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
   );
 }
 
+const alfa = (a: string, b: string) => a.localeCompare(b, 'it', { sensitivity: 'base', numeric: true });
+
+/** Nome del tipo di investimento con maiuscole coerenti (sigle brevi tutte maiuscole: ETF, ETC). */
+function nomeTipo(t?: string): string {
+  const x = (t ?? '').trim();
+  if (!x) return '';
+  if (/^[a-z]{2,4}$/i.test(x) && !/^(oro|fondi?|bond)$/i.test(x)) return x.toUpperCase();
+  return x.charAt(0).toUpperCase() + x.slice(1);
+}
+
+/** Investimenti per tipologia, in ordine alfabetico (senza tipo in fondo); dentro, voci in ordine alfabetico. */
+function perTipo(lista: Posizione[]): { nome: string; pos: Posizione[] }[] {
+  const m = new Map<string, { nome: string; pos: Posizione[] }>();
+  for (const p of lista) {
+    const n = nomeTipo(p.tipo) || 'Senza tipologia';
+    const k = n.toLowerCase();
+    if (!m.has(k)) m.set(k, { nome: n, pos: [] });
+    m.get(k)!.pos.push(p);
+  }
+  return [...m.values()].map((g) => ({ ...g, pos: g.pos.sort((a, b) => alfa(a.nome, b.nome)) }))
+    .sort((a, b) => (a.nome === 'Senza tipologia' ? 1 : 0) - (b.nome === 'Senza tipologia' ? 1 : 0) || alfa(a.nome, b.nome));
+}
+
+/** Start-up per stato (viva, in osservazione, compromessa); dentro, in ordine alfabetico. */
+function perStato(lista: Posizione[]): { nome: string; pos: Posizione[] }[] {
+  const ordine = [['viva', 'Viva'], ['osservazione', 'In osservazione'], ['compromessa', 'Compromessa'], ['', 'Senza stato']] as const;
+  return ordine.map(([k, nome]) => ({ nome, pos: lista.filter((p) => (p.statoStartup ?? '') === k).sort((a, b) => alfa(a.nome, b.nome)) }))
+    .filter((g) => g.pos.length > 0);
+}
+
+/** Riga di sintesi: tocca per vedere il dettaglio. */
+function Gruppo({ titolo, sotto, valore: v, delta = null, children }: { titolo: string; sotto?: string; valore: number; delta?: number | null; children: ReactNode }) {
+  const [aperto, setAperto] = useState(false);
+  return (
+    <div style={{ borderBottom: '1px solid var(--line-soft)' }}>
+      <button type="button" className="riga" aria-expanded={aperto} onClick={() => setAperto(!aperto)} style={{ width: '100%', background: 'none', border: 0, textAlign: 'left' }}>
+        <span className="muted" style={{ display: 'flex', transform: aperto ? 'rotate(90deg)' : undefined, transition: 'transform .15s' }}><Icona nome="dx" size={16} /></span>
+        <div className="corpo"><div className="titolo">{titolo}</div>{sotto && <div className="sotto">{sotto}</div>}</div>
+        <div style={{ textAlign: 'right' }}>
+          <div className={`importo num ${v < 0 ? 'bad-text' : ''}`}>{euro(v)}</div>
+          {delta !== null && Math.abs(delta) >= 0.5 && <div className={`small num ${delta >= 0 ? 'ok-text' : 'bad-text'}`}>{delta >= 0 ? '+' : '−'}{euro(Math.abs(delta))}</div>}
+        </div>
+      </button>
+      {aperto && <div style={{ background: '#FAF9F6', paddingLeft: 14, borderTop: '1px solid var(--line-soft)' }}>{children}</div>}
+    </div>
+  );
+}
+
 function RigaPosizione({ p }: { p: Posizione }) {
   const a = andamento(p);
   const v = valore(p);
   const sotto = [
-    p.classe === 'startup' && p.statoStartup ? STATI[p.statoStartup] : '',
+    p.classe === 'startup' && p.statoStartup && p.chiusa ? STATI[p.statoStartup] : '',
     p.classe === 'debito' && p.piano ? `${p.piano.numeroRate - ratePagate(p.piano, oggiIso())} rate da ${euro(p.piano.rata, true)}` : '',
-    p.tipo, p.piattaforma, p.vincolataPer ? `vincolato per ${p.vincolataPer}` : '',
+    p.classe === 'investimenti' && !p.chiusa ? '' : p.tipo, p.piattaforma, p.vincolataPer ? `vincolato per ${p.vincolataPer}` : '',
     p.classe !== 'debito' ? (p.dataValore ? `${giorniDa(p.dataValore) > 92 ? '⚠ ' : ''}valore al ${dataBreve(p.dataValore)}` : 'valore da aggiornare') : '',
   ].filter(Boolean).join(' · ');
   return (
@@ -251,7 +330,8 @@ export function SchedaPosizione() {
           </select>
         </label>
         <div className="due">
-          <label className="campo">Tipo<input value={p.tipo ?? ''} onChange={(e) => set({ tipo: e.target.value || undefined })} placeholder="Es. ETF, Azioni" /></label>
+          <label className="campo">Tipo<input list="tipi-investimento" value={p.tipo ?? ''} onChange={(e) => set({ tipo: e.target.value || undefined })} placeholder="Es. ETF, Azioni" />
+            <datalist id="tipi-investimento">{['Azioni', 'Certificati', 'ETF', 'Fondi', 'Gestione patrimoniale', 'Obbligazioni', 'Polizze', 'Titoli di Stato'].map((t) => <option key={t} value={t} />)}</datalist></label>
           <label className="campo">Dove<input value={p.piattaforma ?? ''} onChange={(e) => set({ piattaforma: e.target.value || undefined })} placeholder="Banca o piattaforma" /></label>
         </div>
 
