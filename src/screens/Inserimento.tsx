@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react';
+import { contabilitaAttiva, useContabilita, useStatoDi } from '../data/store';
+import { contiFamiglia } from '../data/famiglia';
+import { famigliaImpostata } from '../data/sync';
 import { NoteCollegate } from './Note';
 import { store, useStato } from '../data/store';
 import type { Movimento, TipoMovimento } from '../data/types';
@@ -25,10 +28,15 @@ export function Inserimento({ id }: { id?: string | null }) {
   const [contoId, setContoId] = useState(esistente?.contoId ?? predefinito);
   const [contoDestId, setContoDestId] = useState(esistente?.contoDestId ?? '');
   const [categoriaId, setCategoriaId] = useState(esistente?.categoriaId ?? '');
-  const [causale, setCausale] = useState<Movimento['causale']>(esistente?.causale ?? 'contributo_famiglia');
+  const [causale, setCausale] = useState<Movimento['causale']>(esistente?.causale ?? (contabilitaAttiva() === 'famiglia' ? 'altro' : 'contributo_famiglia'));
   const [descrizione, setDescrizione] = useState(esistente?.descrizione ?? '');
   const [comune, setComune] = useState(esistente?.comune ?? false);
   const [quota, setQuota] = useState(esistente?.quotaComune ?? 1);
+  const contab = useContabilita();
+  const fam = useStatoDi('famiglia');
+  const conFamiglia = contab === 'personale' && famigliaImpostata();
+  const [categoriaFamigliaId, setCategoriaFamigliaId] = useState(esistente?.categoriaFamigliaId ?? '');
+  const [contoFamigliaId, setContoFamigliaId] = useState(esistente?.contoFamigliaId ?? '');
   const [tutte, setTutte] = useState(false);
 
   const importo = parseInt(cifre || '0', 10) / 100;
@@ -69,6 +77,8 @@ export function Inserimento({ id }: { id?: string | null }) {
       comune: tipo === 'spesa' && comune ? true : undefined,
       quotaComune: tipo === 'spesa' && comune ? quota : undefined,
       statoComune: tipo === 'spesa' && comune ? esistente?.statoComune ?? 'da_rimborsare' : undefined,
+      categoriaFamigliaId: tipo === 'spesa' && comune && categoriaFamigliaId ? categoriaFamigliaId : undefined,
+      contoFamigliaId: tipo === 'giroconto' && causale === 'contributo_famiglia' && contoFamigliaId ? contoFamigliaId : undefined,
     });
     if (contoId !== s.impostazioni.contoPredefinitoId && tipo === 'spesa') store.salvaImpostazioni({ contoPredefinitoId: contoId });
     toast(esistente ? 'Movimento aggiornato' : 'Movimento salvato');
@@ -101,7 +111,7 @@ export function Inserimento({ id }: { id?: string | null }) {
     <div className="app">
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(8px + env(safe-area-inset-top, 0px)) 12px 0 8px' }}>
         <button type="button" className="icona-btn" aria-label="Chiudi" onClick={() => (history.length > 1 ? history.back() : vai('home'))}><Icona nome="chiudi" /></button>
-        <b style={{ fontSize: 15 }}>{esistente ? 'Modifica movimento' : 'Nuovo movimento'} · Personale</b>
+        <b style={{ fontSize: 15 }}>{esistente ? 'Modifica movimento' : 'Nuovo movimento'} · {contab === 'famiglia' ? 'Famiglia' : 'Personale'}</b>
         {esistente ? <button type="button" className="icona-btn" aria-label="Elimina" onClick={elimina} style={{ color: 'var(--bad-text)' }}><Icona nome="cestino" /></button> : <span style={{ width: 44 }} />}
       </header>
 
@@ -133,9 +143,18 @@ export function Inserimento({ id }: { id?: string | null }) {
                 {conti.filter((c) => c.id !== contoId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
               </select>
             </label>
-            <div className="chips" role="group" aria-label="Causale">
-              {CAUSALI.map((c) => <button key={c.v} type="button" className="chip" aria-pressed={causale === c.v} onClick={() => setCausale(c.v)}>{c.t}</button>)}
-            </div>
+            {contab === 'personale' && (
+              <div className="chips" role="group" aria-label="Causale">
+                {CAUSALI.map((c) => <button key={c.v} type="button" className="chip" aria-pressed={causale === c.v} onClick={() => setCausale(c.v)}>{c.t}</button>)}
+              </div>
+            )}
+            {conFamiglia && causale === 'contributo_famiglia' && (
+              <label className="campo">Arriva sul conto della Famiglia
+                <select value={contoFamigliaId || contiFamiglia(fam.conti)[0]?.id || ''} onChange={(e) => setContoFamigliaId(e.target.value)}>
+                  {contiFamiglia(fam.conti).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </select>
+              </label>
+            )}
           </>
         ) : (
           <div className="sezione" style={{ gap: 8 }}>
@@ -166,7 +185,7 @@ export function Inserimento({ id }: { id?: string | null }) {
           <input type="text" value={descrizione} placeholder={tipo === 'spesa' ? 'Es. supermercato, ristorante…' : 'Facoltativa'} onChange={(e) => setDescrizione(e.target.value)} />
         </label>
 
-        {tipo === 'spesa' && (
+        {tipo === 'spesa' && contab === 'personale' && (
           <>
             <div className="due">
               <button type="button" className="interruttore" aria-pressed={rettifica} onClick={() => setRettifica(!rettifica)}><span className="traccia" />Rettifica</button>
@@ -174,10 +193,20 @@ export function Inserimento({ id }: { id?: string | null }) {
             </div>
             {comune && (
               <div className="avviso-famiglia">
-                <div>Non conta come spesa personale: resta un credito verso la Famiglia fino al rimborso. (La scrittura automatica nella contabilità di Famiglia arriva con la fase 1c.)</div>
+                <div>Non conta come spesa personale: resta un credito verso la Famiglia fino al rimborso (o finché non la lasci come contributo).{conFamiglia ? ' Entra in automatico anche nella contabilità di Famiglia.' : ''}</div>
                 <div className="chips">
                   {[1, 0.5].map((q) => <button key={q} type="button" className="chip" aria-pressed={quota === q} onClick={() => setQuota(q)}>{q * 100}%</button>)}
                 </div>
+                {conFamiglia && (
+                  <label className="campo">Categoria nella Famiglia
+                    <select value={categoriaFamigliaId} onChange={(e) => setCategoriaFamigliaId(e.target.value)}>
+                      <option value="">Altre spese</option>
+                      {[...new Set(fam.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).map((c) => c.macro))].map((m) => (
+                        <optgroup key={m} label={m}>{fam.categorie.filter((c) => c.tipo === 'spesa' && c.attiva && c.macro === m).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>
+                      ))}
+                    </select>
+                  </label>
+                )}
               </div>
             )}
             {rettifica && <div className="small muted">Rettifica: l'importo riduce la spesa di questa categoria (rimborsi, resi, ammanchi recuperati).</div>}

@@ -16,7 +16,9 @@ export interface Movimento {
   note?: string;
   comune?: boolean; // spesa comune pagata con soldi personali
   quotaComune?: number; // 0–1
-  statoComune?: 'da_rimborsare' | 'rimborsata';
+  statoComune?: 'da_rimborsare' | 'rimborsata' | 'contributo'; // contributo: non rimborsata, vale come contributo alla Famiglia
+  categoriaFamigliaId?: string; // spesa comune: categoria nella contabilità di Famiglia
+  contoFamigliaId?: string;     // contributo alla Famiglia: conto della Famiglia su cui arriva
   rifBanca?: string;   // impronta della riga del file della banca da cui viene (evita doppioni)
   testoBanca?: string; // descrizione originale della banca
   creatoIl: string;
@@ -44,6 +46,7 @@ export interface Conto {
   attivo: boolean;
   ordine: number;
   colore: string;
+  membro?: string; // Famiglia: conto tecnico "Anticipato da …" di un componente (il saldo negativo è il debito verso di lui)
 }
 
 export interface Categoria {
@@ -115,7 +118,9 @@ export interface Impostazioni {
   obiettivoRisparmio: number; // 0–1
   contoPredefinitoId?: string;
   pmlUsaPeriodo: boolean; // Conto Economico e budget per periodo invece che per mese solare
-  importBanca?: import('../importa/banca').ImpostazioniImport; // formati dei file, regole di classificazione
+  importBanca?: import('../importa/banca').ImpostazioniImport;
+  membri?: { id: string; nome: string }[]; // Famiglia: i componenti (per contributi e anticipi)
+  membroId?: string; // Personale: quale componente della Famiglia sono io // formati dei file, regole di classificazione
 }
 
 export const IMPOSTAZIONI_DEFAULT: Impostazioni = {

@@ -166,10 +166,12 @@ export async function sbloccaConBiometria(): Promise<boolean> {
 /** PIN dimenticato: cancella i dati su questo dispositivo (restano su Google Drive). */
 export async function cancellaDatiDispositivo() {
   localStorage.clear();
-  await new Promise<void>((ok) => {
-    const r = indexedDB.deleteDatabase('bilancio');
-    r.onsuccess = r.onerror = r.onblocked = () => ok();
-  });
+  for (const nome of ['bilancio', 'bilancio-famiglia']) {
+    await new Promise<void>((ok) => {
+      const r = indexedDB.deleteDatabase(nome);
+      r.onsuccess = r.onerror = r.onblocked = () => ok();
+    });
+  }
   location.hash = '';
   location.reload();
 }

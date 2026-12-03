@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { StatoBudget } from '../data/calc';
+import { cambiaContabilita, storeFamiglia, useContabilita } from '../data/store';
 
 // ---------- Navigazione (hash: funziona su GitHub Pages senza configurazioni) ----------
 export function useRotta() {
@@ -87,10 +88,22 @@ export function Toast() {
   return testo ? <div className="toast" role="status">{testo}</div> : null;
 }
 
+/** Etichetta della contabilità attiva: toccandola si passa all'altra (la prima volta alla Famiglia: impostazione). */
+export function EtichettaContabilita() {
+  const c = useContabilita();
+  const altra = c === 'famiglia' ? 'personale' : 'famiglia';
+  return (
+    <button type="button" className={`etichetta-contab${c === 'famiglia' ? ' famiglia' : ''}`} title="Cambia contabilità"
+      onClick={() => (altra === 'famiglia' && !storeFamiglia.get().impostazioni.membri?.length ? vai('altro/famiglia') : cambiaContabilita(altra))}>
+      {c === 'famiglia' ? 'Famiglia' : 'Personale'}
+    </button>
+  );
+}
+
 export function TestataChiara({ titolo, children }: { titolo: string; children?: ReactNode }) {
   return (
     <header className="testata-chiara">
-      <div className="testata-riga"><h1>{titolo}</h1><span className="etichetta-contab">Personale</span></div>
+      <div className="testata-riga"><h1>{titolo}</h1><EtichettaContabilita /></div>
       {children}
     </header>
   );

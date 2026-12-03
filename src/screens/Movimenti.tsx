@@ -19,7 +19,7 @@ export function Movimenti({ soloComuni }: { soloComuni: boolean }) {
   const lista = useMemo(() => {
     const t = testo.trim().toLowerCase();
     const base = comuni
-      ? s.movimenti.filter((m) => !m.eliminato && m.comune && m.statoComune !== 'rimborsata')
+      ? s.movimenti.filter((m) => !m.eliminato && m.comune && m.statoComune !== 'rimborsata' && m.statoComune !== 'contributo')
       : nelPeriodo(s.movimenti, p);
     return base
       .filter((m) => !t || [m.descrizione, nomeCat.get(m.categoriaId ?? ''), nomeConto.get(m.contoId), m.note].some((x) => x?.toLowerCase().includes(t)))

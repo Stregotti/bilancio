@@ -1,8 +1,9 @@
-// Archivio locale sul telefono (IndexedDB). In seguito si sincronizzerà con il Google Sheet della contabilità.
+// Archivio locale sul telefono (IndexedDB), uno per contabilità (Personale e Famiglia), sincronizzato con il
+// Google Sheet di ciascuna. `store` e `useStato` lavorano sulla contabilità attiva, scelta in alto nell'app.
 import { useSyncExternalStore } from 'react';
 import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Previsione, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
-import { CATEGORIE_NUOVE, categorieDefault } from './defaults';
+import { CATEGORIE_NUOVE, categorieDefault, categorieFamigliaDefault } from './defaults';
 
 export interface Pacchetto {
   formato: 'bilancio-avvio';
@@ -34,12 +35,13 @@ export interface Stato {
   impostazioni: Impostazioni;
 }
 
-const DB_NAME = 'bilancio';
+export type NomeContabilita = 'personale' | 'famiglia';
+export const DB_CONTABILITA: Record<NomeContabilita, string> = { personale: 'bilancio', famiglia: 'bilancio-famiglia' };
 const DB_VERSION = 1;
 
-function apriDb(): Promise<IDBDatabase> {
+function apriDb(nome: string): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(nome, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('movimenti')) db.createObjectStore('movimenti', { keyPath: 'id' });
@@ -60,16 +62,18 @@ function richiesta<T>(r: IDBRequest<T>): Promise<T> {
 export const nuovoId = () =>
   (crypto.randomUUID ? crypto.randomUUID() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 
-class Store {
+export class Store {
   private stato: Stato = { pronto: false, meta: {}, drive: {}, daInviare: [], movimenti: [], conti: [], categorie: [], budget: [], previsioni: [], ricorrenti: [], note: [], impostazioni: IMPOSTAZIONI_DEFAULT };
   private ascoltatori = new Set<() => void>();
   // Chiamata dopo ogni modifica fatta dall'utente (la sincronizzazione la usa per partire).
   onModifica: () => void = () => {};
+  // Chiamata dopo un salvataggio fatto dall'utente (es. per allineare la contabilità di Famiglia).
+  onSalvati: (movimenti: Movimento[]) => void = () => {};
   private db: Promise<IDBDatabase> | null = null;
 
-  constructor() {
+  constructor(readonly contabilita: NomeContabilita, private categorieIniziali: () => Categoria[]) {
     if (typeof indexedDB !== 'undefined') {
-      this.db = apriDb();
+      this.db = apriDb(DB_CONTABILITA[contabilita]);
       this.carica().catch((e) => console.error('Caricamento dati non riuscito', e));
     }
   }
@@ -101,20 +105,10 @@ class Store {
     const movimenti = (await richiesta(db.transaction('movimenti').objectStore('movimenti').getAll())) as Movimento[];
     let categorie = await this.kvGet<Categoria[]>('categorie');
     if (!categorie || categorie.length === 0) {
-      categorie = categorieDefault();
+      categorie = this.categorieIniziali();
       await this.kvSet('categorie', categorie);
     }
-    const migrazioni = (await this.kvGet<string[]>('migrazioni')) ?? [];
-    const daAggiungere = CATEGORIE_NUOVE.filter((c) => !migrazioni.includes(c.id) && !categorie!.some((x) => x.id === c.id || (x.tipo === c.tipo && x.nome.toLowerCase() === c.nome.toLowerCase())));
-    if (daAggiungere.length) {
-      // Subito dopo la prima voce di entrata ("Paga lavoro").
-      const primaEntrata = categorie.filter((c) => c.tipo === 'entrata').sort((a, b) => a.ordine - b.ordine)[0];
-      categorie = [...categorie, ...daAggiungere.map((c) => ({ ...c, ordine: (primaEntrata?.ordine ?? 0) + 0.5 }))];
-      await this.kvSet('categorie', categorie);
-      const meta = { ...((await this.kvGet<Meta>('meta')) ?? {}), categorie: new Date().toISOString() };
-      await this.kvSet('meta', meta);
-    }
-    await this.kvSet('migrazioni', [...new Set([...migrazioni, ...CATEGORIE_NUOVE.map((c) => c.id)])]);
+    if (this.contabilita === 'personale') categorie = await this.migraCategorie(categorie);
     this.imposta({
       pronto: true,
       movimenti,
@@ -131,6 +125,22 @@ class Store {
     });
   }
 
+  // Categorie introdotte da versioni nuove dell'app (es. Tredicesima), aggiunte una volta sola.
+  private async migraCategorie(categorie: Categoria[]): Promise<Categoria[]> {
+    const migrazioni = (await this.kvGet<string[]>('migrazioni')) ?? [];
+    const daAggiungere = CATEGORIE_NUOVE.filter((c) => !migrazioni.includes(c.id) && !categorie!.some((x) => x.id === c.id || (x.tipo === c.tipo && x.nome.toLowerCase() === c.nome.toLowerCase())));
+    if (daAggiungere.length) {
+      // Subito dopo la prima voce di entrata ("Paga lavoro").
+      const primaEntrata = categorie.filter((c) => c.tipo === 'entrata').sort((a, b) => a.ordine - b.ordine)[0];
+      categorie = [...categorie, ...daAggiungere.map((c) => ({ ...c, ordine: (primaEntrata?.ordine ?? 0) + 0.5 }))];
+      await this.kvSet('categorie', categorie);
+      const meta = { ...((await this.kvGet<Meta>('meta')) ?? {}), categorie: new Date().toISOString() };
+      await this.kvSet('meta', meta);
+    }
+    await this.kvSet('migrazioni', [...new Set([...migrazioni, ...CATEGORIE_NUOVE.map((c) => c.id)])]);
+    return categorie;
+  }
+
   async salvaMovimento(m: Omit<Movimento, 'id' | 'creatoIl' | 'modificatoIl'> & { id?: string; creatoIl?: string }) {
     const ora = new Date().toISOString();
     const completo: Movimento = { ...m, id: m.id ?? nuovoId(), creatoIl: m.creatoIl ?? ora, modificatoIl: ora };
@@ -141,6 +151,7 @@ class Store {
     await this.kvSet('daInviare', daInviare);
     this.imposta({ movimenti: [...altri, completo], daInviare });
     this.onModifica();
+    this.onSalvati([completo]);
     return completo;
   }
 
@@ -158,6 +169,7 @@ class Store {
     await this.kvSet('daInviare', daInviare);
     this.imposta({ movimenti: [...this.stato.movimenti.filter((x) => !ids.has(x.id)), ...completi], daInviare });
     this.onModifica();
+    this.onSalvati(completi);
   }
 
   // Cancellazione logica: la riga resta, marcata come eliminata (specifiche, sezione 2).
@@ -308,7 +320,7 @@ class Store {
       const usate = new Set(this.stato.movimenti.map((m) => m.categoriaId).filter(Boolean));
       const tenute = this.stato.categorie.filter((c) => !nuove.has(c.id) && usate.has(c.id)).map((c) => ({ ...c, attiva: false, ordine: 10000 + c.ordine }));
       // Le categorie introdotte dall'app (es. Tredicesima) restano anche se il file non le contiene.
-      const nuoveApp = CATEGORIE_NUOVE.filter((c) => !p.categorie!.some((x) => x.id === c.id || (x.tipo === c.tipo && x.nome.toLowerCase() === c.nome.toLowerCase())))
+      const nuoveApp = (this.contabilita === 'personale' ? CATEGORIE_NUOVE : []).filter((c) => !p.categorie!.some((x) => x.id === c.id || (x.tipo === c.tipo && x.nome.toLowerCase() === c.nome.toLowerCase())))
         .map((c) => ({ ...c, ordine: (p.categorie!.find((x) => x.tipo === c.tipo)?.ordine ?? 0) + 0.5 }));
       await this.salvaCategorie([...p.categorie, ...nuoveApp, ...tenute.filter((t) => !nuoveApp.some((n) => n.id === t.id))]);
     }
@@ -340,8 +352,44 @@ class Store {
   }
 }
 
-export const store = new Store();
+export const storePersonale = new Store('personale', categorieDefault);
+export const storeFamiglia = new Store('famiglia', categorieFamigliaDefault);
+export const storeDi = (n: NomeContabilita) => (n === 'famiglia' ? storeFamiglia : storePersonale);
+
+// ---------- Contabilità attiva ----------
+const CHIAVE_ATTIVA = 'bilancio.contabilita';
+let attivo: Store = (() => { try { return localStorage.getItem(CHIAVE_ATTIVA) === 'famiglia' ? storeFamiglia : storePersonale; } catch { return storePersonale; } })();
+const cambi = new Set<() => void>();
+
+export function cambiaContabilita(n: NomeContabilita) {
+  attivo = storeDi(n);
+  try { localStorage.setItem(CHIAVE_ATTIVA, n); } catch { /* memoria non disponibile */ }
+  cambi.forEach((f) => f());
+}
+export const contabilitaAttiva = () => attivo.contabilita;
+
+/** La contabilità attiva: tutte le schermate leggono e scrivono qui. */
+export const store: Store = new Proxy({} as Store, {
+  get: (_t, k) => { const v = (attivo as unknown as Record<string | symbol, unknown>)[k]; return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(attivo) : v; },
+  set: (_t, k, v) => { (attivo as unknown as Record<string | symbol, unknown>)[k] = v; return true; },
+});
+
+const iscriviAttivo = (fn: () => void) => {
+  let via = attivo.subscribe(fn);
+  const cambio = () => { via(); via = attivo.subscribe(fn); fn(); };
+  cambi.add(cambio);
+  return () => { via(); cambi.delete(cambio); };
+};
+const leggiAttivo = () => attivo.get();
 
 export function useStato(): Stato {
-  return useSyncExternalStore(store.subscribe, store.get, store.get);
+  return useSyncExternalStore(iscriviAttivo, leggiAttivo, leggiAttivo);
+}
+export function useContabilita(): NomeContabilita {
+  return useSyncExternalStore((f) => { cambi.add(f); return () => { cambi.delete(f); }; }, contabilitaAttiva, contabilitaAttiva);
+}
+/** Stato di una contabilità precisa (es. la Famiglia vista dalla Personale). */
+export function useStatoDi(n: NomeContabilita): Stato {
+  const st = storeDi(n);
+  return useSyncExternalStore(st.subscribe, st.get, st.get);
 }

@@ -8,13 +8,13 @@ export type Riga = Valore[];
 
 export const COLONNE_MOVIMENTI = [
   'id', 'data', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'causale', 'descrizione', 'note',
-  'comune', 'quotaComune', 'statoComune', 'creatoIl', 'modificatoIl', 'eliminato', 'rifBanca', 'testoBanca',
+  'comune', 'quotaComune', 'statoComune', 'creatoIl', 'modificatoIl', 'eliminato', 'rifBanca', 'testoBanca', 'categoriaFamigliaId', 'contoFamigliaId',
   // di sola lettura
   'conto', 'contoDestinazione', 'macroCategoria', 'categoria',
 ] as const;
 export const COLONNE_CONTI = [
   'id', 'nome', 'tipo', 'istituto', 'saldoIniziale', 'dataSaldoIniziale', 'ultime4', 'logoUrl', 'contoAddebitoId',
-  'giornoChiusura', 'giornoAddebito', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'ordine', 'colore',
+  'giornoChiusura', 'giornoAddebito', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'ordine', 'colore', 'membro',
 ] as const;
 export const COLONNE_CATEGORIE = ['id', 'tipo', 'macro', 'nome', 'voceCashFlow', 'attiva', 'ordine'] as const;
 export const MESI_COLONNE = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];

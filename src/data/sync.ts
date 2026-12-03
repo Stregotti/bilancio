@@ -2,7 +2,7 @@
 // Il telefono lavora sempre sulla sua copia (anche offline); la sincronizzazione parte all'apertura,
 // quando l'app torna in primo piano e qualche secondo dopo ogni modifica.
 import { useSyncExternalStore } from 'react';
-import { store, type Meta } from './store';
+import { store, storeFamiglia, storePersonale, type Meta, type NomeContabilita, type Store } from './store';
 import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Previsione, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { COLORI_CONTO } from './defaults';
@@ -14,8 +14,10 @@ import {
 } from '../google/schema';
 import { confrontaRaccolta, unisciMovimenti } from './unione';
 
-const CONTABILITA = 'personale';
-const TITOLO = 'Bilancio — Personale';
+const TITOLI: Record<NomeContabilita, string> = { personale: 'Bilancio — Personale', famiglia: 'Bilancio — Famiglia' };
+// La Famiglia si sincronizza solo dopo essere stata impostata (conti o movimenti presenti).
+// (Su un altro telefono basta sapere dalla contabilità personale che la Famiglia esiste: i dati arrivano dal suo foglio.)
+export const famigliaImpostata = () => { const f = storeFamiglia.get(); return f.pronto && (f.conti.length > 0 || f.movimenti.length > 0 || !!storePersonale.get().impostazioni.membroId); };
 
 export type FaseSync = 'non-configurato' | 'scollegato' | 'serve-accesso' | 'in-corso' | 'ok' | 'offline' | 'errore';
 interface StatoSync { fase: FaseSync; messaggio?: string }
@@ -39,20 +41,22 @@ let timer: number | undefined;
 
 export function avviaSincronizzazioneAutomatica() {
   const aggiornaFase = () => {
-    const s = store.get();
+    const s = storePersonale.get();
     if (!googleConfigurato()) imposta({ fase: 'non-configurato' });
     else if (!s.drive.collegato) imposta({ fase: 'scollegato' });
     else if (!tokenValido()) imposta({ fase: 'serve-accesso', messaggio: 'Tocca "Riconnetti" per sincronizzare con Google Drive' });
   };
   const prova = () => {
     aggiornaFase();
-    if (store.get().drive.collegato && tokenValido()) sincronizza().catch(() => {});
+    if (storePersonale.get().drive.collegato && tokenValido()) sincronizza().catch(() => {});
   };
-  // Dopo una modifica: aspetta qualche secondo per raggruppare più inserimenti.
-  store.onModifica = () => { window.clearTimeout(timer); timer = window.setTimeout(prova, 4000); };
+  // Dopo una modifica (in una qualsiasi contabilità): aspetta qualche secondo per raggruppare più inserimenti.
+  const dopoModifica = () => { window.clearTimeout(timer); timer = window.setTimeout(prova, 4000); };
+  storePersonale.onModifica = dopoModifica;
+  storeFamiglia.onModifica = dopoModifica;
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') prova(); });
   window.addEventListener('online', prova);
-  const attendiPronto = () => (store.get().pronto ? prova() : window.setTimeout(attendiPronto, 200));
+  const attendiPronto = () => (storePersonale.get().pronto && storeFamiglia.get().pronto ? prova() : window.setTimeout(attendiPronto, 200));
   attendiPronto();
 }
 
@@ -61,7 +65,8 @@ export async function collega(primaVolta: boolean) {
   try {
     imposta({ fase: 'in-corso', messaggio: 'Accesso a Google…' });
     await accedi(primaVolta);
-    await store.salvaDrive({ collegato: true });
+    await storePersonale.salvaDrive({ collegato: true });
+    await storeFamiglia.salvaDrive({ collegato: true });
     await sincronizza();
   } catch (e) {
     imposta({ fase: 'errore', messaggio: (e as Error).message });
@@ -70,7 +75,8 @@ export async function collega(primaVolta: boolean) {
 
 export async function scollega() {
   esci();
-  await store.salvaDrive({ collegato: false });
+  await storePersonale.salvaDrive({ collegato: false });
+  await storeFamiglia.salvaDrive({ collegato: false });
   imposta({ fase: 'scollegato' });
 }
 
@@ -87,15 +93,31 @@ export function sincronizza(): Promise<void> {
 
 async function esegui() {
   if (!navigator.onLine) { imposta({ fase: 'offline', messaggio: 'Offline: i dati restano sul telefono e si sincronizzano appena torna la rete' }); return; }
-  const inizio = new Date().toISOString();
   imposta({ fase: 'in-corso', messaggio: 'Sincronizzazione…' });
   try {
+    await sincronizzaContabilita(storePersonale);
+    if (famigliaImpostata()) {
+      if (!storeFamiglia.get().drive.collegato) await storeFamiglia.salvaDrive({ collegato: true });
+      await sincronizzaContabilita(storeFamiglia);
+    }
+    imposta({ fase: 'ok', messaggio: `Sincronizzato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` });
+  } catch (e) {
+    if (e instanceof TokenScaduto) imposta({ fase: 'serve-accesso', messaggio: e.message });
+    else if (!navigator.onLine) imposta({ fase: 'offline', messaggio: 'Offline: riprovo appena torna la rete' });
+    else imposta({ fase: 'errore', messaggio: (e as Error).message });
+    throw e;
+  }
+}
+
+async function sincronizzaContabilita(st: Store) {
+  const inizio = new Date().toISOString();
+  {
     // 1. Il foglio della contabilità: quello noto, oppure lo cerco su Drive, oppure lo creo.
-    let { foglioId, link } = store.get().drive;
+    let { foglioId, link } = st.get().drive;
     if (!foglioId) {
-      const f = (await trovaFoglio(CONTABILITA)) ?? (await creaFoglio(CONTABILITA, TITOLO));
+      const f = (await trovaFoglio(st.contabilita)) ?? (await creaFoglio(st.contabilita, TITOLI[st.contabilita]));
       foglioId = f.id; link = f.link;
-      await store.salvaDrive({ foglioId, link });
+      await st.salvaDrive({ foglioId, link });
     }
 
     // 2. Leggo tutte le schede (aggiungendo quelle introdotte da versioni nuove dell'app).
@@ -105,7 +127,7 @@ async function esegui() {
       await assicuraSchede(foglioId);
       remoto = await leggiSchede(foglioId, nomi);
     } catch (e) {
-      if ((e as Error).message.includes('404')) { await store.salvaDrive({ foglioId: undefined, link: undefined }); throw new Error('Il foglio su Drive non si trova più: riprova per crearne uno nuovo'); }
+      if ((e as Error).message.includes('404')) { await st.salvaDrive({ foglioId: undefined, link: undefined }); throw new Error('Il foglio su Drive non si trova più: riprova per crearne uno nuovo'); }
       throw e;
     }
     // Intestazioni del foglio; se una versione nuova dell'app ha aggiunto colonne, le accodo.
@@ -116,7 +138,7 @@ async function esegui() {
     const daEstendere = nomi.filter((n) => remoto[n][0]?.length && intestazioni(n).length > remoto[n][0].length);
     await scriviIntervalli(foglioId, daEstendere.map((n) => ({ range: `${n}!A1`, values: [intestazioni(n)] })));
 
-    const locale = store.get();
+    const locale = st.get();
     const inviando = [...locale.daInviare];
     const impRemote = righeAImpostazioni(righeAOggetti(remoto.Impostazioni));
     const metaRemota: Meta = (impRemote as Record<string, unknown>)._meta as Meta ?? {};
@@ -179,7 +201,7 @@ async function esegui() {
     }
 
     // 6. Aggiorno il telefono con ciò che è arrivato dal foglio, senza perdere quanto inserito nel frattempo.
-    const ora = store.get();
+    const ora = st.get();
     const nelFrattempo = ora.movimenti.filter((m) => m.modificatoIl >= inizio);
     if (nelFrattempo.length) {
       const perId = new Map(unione.risultato.map((m) => [m.id, m]));
@@ -189,7 +211,7 @@ async function esegui() {
     (['conti', 'categorie', 'budget', 'previsioni', 'ricorrenti', 'impostazioni'] as const).forEach((k) => { if (ora.meta[k] !== locale.meta[k]) { vinc[k] = 'pari'; metaFinale[k] = ora.meta[k]; } });
     const versioniLocali = new Map(ora.movimenti.map((l) => [l.id, l.modificatoIl]));
     const arrivati = unione.risultato.length !== ora.movimenti.length || unione.risultato.some((m) => versioniLocali.get(m.id) !== m.modificatoIl);
-    await store.applicaRemoto({
+    await st.applicaRemoto({
       ...(arrivati ? { movimenti: unione.risultato } : {}),
       ...(vinc.conti === 'remoto' ? { conti: finale.conti } : {}),
       ...(vinc.categorie === 'remoto' ? { categorie: finale.categorie } : {}),
@@ -199,15 +221,9 @@ async function esegui() {
       ...(() => { const n = unisciNote(ora.note, noteUnite); return stesseNote(n, ora.note) ? {} : { note: n }; })(),
       ...(vinc.impostazioni === 'remoto' ? { impostazioni: finale.impostazioni } : {}),
     }, metaFinale);
-    await store.inviati(inviando);
-    await store.salvaDrive({ ultimaSync: inizio });
-    exportMensile().catch((e) => console.warn('Export mensile non riuscito', e));
-    imposta({ fase: 'ok', messaggio: `Sincronizzato alle ${new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` });
-  } catch (e) {
-    if (e instanceof TokenScaduto) imposta({ fase: 'serve-accesso', messaggio: e.message });
-    else if (!navigator.onLine) imposta({ fase: 'offline', messaggio: 'Offline: riprovo appena torna la rete' });
-    else imposta({ fase: 'errore', messaggio: (e as Error).message });
-    throw e;
+    await st.inviati(inviando);
+    await st.salvaDrive({ ultimaSync: inizio });
+    exportMensile(st).catch((e) => console.warn('Export mensile non riuscito', e));
   }
 }
 
@@ -225,26 +241,27 @@ function normalizzaConto(c: Conto, i: number): Conto {
 }
 
 // Dati di esempio sul telefono: non devono mai finire sul Drive.
-export const ciSonoDatiEsempio = () => store.get().movimenti.some((m) => m.id.startsWith('es-')) || store.get().conti.some((c) => c.id === 'c-principale');
+export const ciSonoDatiEsempio = () => storePersonale.get().movimenti.some((m) => m.id.startsWith('es-')) || storePersonale.get().conti.some((c) => c.id === 'c-principale');
 
 // Una volta al mese, alla prima sincronizzazione del mese: copia in Excel (layout e tutti i dati) del mese
 // appena chiuso nella cartella Bilancio/Export del Drive.
-async function exportMensile() {
+async function exportMensile(st: Store) {
   const ora = new Date();
   const chiave = `${ora.getFullYear()}-${String(ora.getMonth() + 1).padStart(2, '0')}`;
-  if (localStorage.getItem('bilancio.exportMensile') === chiave) return;
+  const memo = st.contabilita === 'personale' ? 'bilancio.exportMensile' : 'bilancio.exportMensile.famiglia';
+  if (localStorage.getItem(memo) === chiave) return;
   const chiuso = new Date(ora.getFullYear(), ora.getMonth() - 1, 1);
   const anno = chiuso.getFullYear();
   const etichetta = `${anno}-${String(chiuso.getMonth() + 1).padStart(2, '0')}`;
   const { layoutAnno, tuttiIDati } = await import('../export/layout');
   const { MIME_XLSX } = await import('../export/salva');
-  const s = store.get();
-  if (!s.movimenti.some((m) => m.data.startsWith(etichetta))) { localStorage.setItem('bilancio.exportMensile', chiave); return; }
-  const nomeLayout = `Bilancio_personale_${anno} (fine ${etichetta}).xlsx`;
-  const nomeDati = `Bilancio_dati (fine ${etichetta}).xlsx`;
+  const s = st.get();
+  if (!s.movimenti.some((m) => m.data.startsWith(etichetta))) { localStorage.setItem(memo, chiave); return; }
+  const nomeLayout = `Bilancio_${st.contabilita}_${anno} (fine ${etichetta}).xlsx`;
+  const nomeDati = `Bilancio_dati${st.contabilita === 'famiglia' ? '_famiglia' : ''} (fine ${etichetta}).xlsx`;
   if (!(await esisteExport(nomeLayout))) await caricaSuDrive(nomeLayout, await layoutAnno(s, anno), MIME_XLSX);
   if (!(await esisteExport(nomeDati))) await caricaSuDrive(nomeDati, await tuttiIDati(s), MIME_XLSX);
-  localStorage.setItem('bilancio.exportMensile', chiave);
+  localStorage.setItem(memo, chiave);
 }
 
 // Note: unione per id, vince la versione modificata più di recente.

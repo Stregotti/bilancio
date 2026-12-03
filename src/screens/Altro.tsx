@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { contabilitaAttiva } from '../data/store';
 import { ImportaBanca } from './ImportaBanca';
+import { ImpostaFamiglia, RegolaConti } from './Famiglia';
 import { ElencoNote, NoteCollegate, SchedaNota } from './Note';
 import { impostaDefaultNascosti, impostaNascoste, useDefaultNascosti } from '../data/privacy';
 import {
@@ -53,6 +55,8 @@ export function Altro({ sezione }: { sezione?: string }) {
   if (sezione === 'nota') return <Sottopagina titolo="Nota integrativa"><ElencoNote /></Sottopagina>;
   if (sezione === 'nota-scheda') return <SchedaNota />;
   if (sezione === 'importa') return <ImportaBanca />;
+  if (sezione === 'famiglia') return <ImpostaFamiglia />;
+  if (sezione === 'regola') return <RegolaConti />;
   return <StatoPatrimoniale />;
 }
 
@@ -61,15 +65,18 @@ function StatoPatrimoniale() {
   const [allinea, setAllinea] = useState<string | null>(null);
   const attivi = s.conti.filter((c) => c.attivo && c.nelPatrimonio);
   const gruppi = [
-    { nome: 'Liquidità', conti: attivi.filter((c) => c.tipo !== 'carta') },
+    { nome: 'Liquidità', conti: attivi.filter((c) => c.tipo !== 'carta' && !c.membro) },
     { nome: 'Carte di credito', conti: attivi.filter((c) => c.tipo === 'carta') },
-  ];
+    { nome: 'Spese anticipate dai componenti', conti: attivi.filter((c) => c.membro) },
+  ].filter((g) => g.conti.length > 0);
   const credito = creditoFamiglia(s.movimenti);
   const copertura = new Map(useCopertura().map((c) => [c.conto.id, c]));
   const totale = attivi.reduce((t, c) => t + saldoConto(c, s.movimenti), 0) + credito;
   const menu: [string, string, string][] = [
     ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
     ['Importa dalla banca', 'Movimenti da file Excel o CSV della banca', 'altro/importa'],
+    ['Regola i conti', 'Spese comuni anticipate: rimborso o contributo', 'altro/regola'],
+    ['Famiglia', s.impostazioni.membri?.length ? `Componenti: ${s.impostazioni.membri.map((m) => m.nome).join(' e ')}` : 'Imposta la contabilità di Famiglia', 'altro/famiglia'],
     ['Conti e carte', 'Saldi di apertura, chiusure e addebiti delle carte', 'altro/conti'],
     ['Spese ricorrenti', s.ricorrenti.filter((r) => r.attiva).length ? `${s.ricorrenti.filter((r) => r.attiva).length} attive` : 'Mutuo, abbonamenti, asilo…', 'altro/ricorrenti'],
     ['Categorie', `${s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).length} voci di spesa, ${s.categorie.filter((c) => c.tipo === 'entrata' && c.attiva).length} di entrata`, 'altro/categorie'],
@@ -511,8 +518,9 @@ function EsportaExcel() {
   const anni = [...new Set(s.movimenti.filter((m) => !m.eliminato).map((m) => Number(m.data.slice(0, 4))))].sort((a, b) => b - a);
   const [anno, setAnno] = useState(anni[0] ?? new Date().getFullYear());
   const [lavoro, setLavoro] = useState('');
-  const nomeLayout = `Bilancio_personale_${anno}.xlsx`;
-  const nomeDati = `Bilancio_dati_${oggi()}.xlsx`;
+  const contab = contabilitaAttiva();
+  const nomeLayout = `Bilancio_${contab}_${anno}.xlsx`;
+  const nomeDati = `Bilancio_dati${contab === 'famiglia' ? '_famiglia' : ''}_${oggi()}.xlsx`;
 
   async function esegui(cosa: 'layout' | 'dati', dove: 'telefono' | 'drive') {
     setLavoro(`${cosa}-${dove}`);

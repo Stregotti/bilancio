@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
-import { useStato } from '../data/store';
+import { useContabilita, useStato } from '../data/store';
+import { SceltaContabilita } from './Famiglia';
+import { debitiFamiglia } from '../data/famiglia';
+import { famigliaImpostata } from '../data/sync';
 import {
   budgetVoce, contoEconomico, creditoFamiglia, euro, euroSegno, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi,
   periodoDi, saldoConto, spostaPeriodo, statoBudget, MESI_BREVI, daIso,
@@ -12,6 +15,8 @@ import { ScadenzeHome } from './ScadenzeHome';
 
 export function Home() {
   const s = useStato();
+  const famiglia = useContabilita() === 'famiglia';
+  const debiti = famiglia && s.pronto ? debitiFamiglia() : [];
   const nascoste = useCifreNascoste();
   const g = giornoInizioPml(s.impostazioni);
   const [delta, setDelta] = useState(0);
@@ -36,18 +41,17 @@ export function Home() {
   const tasso = ce.entrate >= 100 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
 
   const daFare: { titolo: string; sotto: string; azione: string; vai: string }[] = [];
-  if (credito > 0.004) daFare.push({ titolo: 'Saldo con Famiglia', sotto: `${euro(credito)} a tuo credito`, azione: 'Vedi', vai: 'movimenti?comuni=1' });
+  if (!famiglia && credito > 0.004) daFare.push({ titolo: 'Saldo con Famiglia', sotto: `${euro(credito)} a tuo credito`, azione: 'Regola', vai: famigliaImpostata() ? 'altro/regola' : 'movimenti?comuni=1' });
+  if (famiglia) for (const d of debiti) daFare.push({ titolo: `Spese anticipate da ${d.nome}`, sotto: `${euro(d.importo)} da rimborsare o lasciare come contributo`, azione: 'Regola', vai: 'altro/regola' });
   if (s.conti.length === 0) daFare.push({ titolo: 'Aggiungi i tuoi conti', sotto: 'Conti correnti, carte, contanti', azione: 'Apri', vai: 'altro/conti' });
   if (!s.drive.collegato) daFare.push({ titolo: 'Collega Google Drive', sotto: 'Per salvare i dati e usarli su più dispositivi', azione: 'Apri', vai: 'altro/drive' });
   if (s.budget.length === 0) daFare.push({ titolo: 'Imposta il budget', sotto: 'Per macro-categoria e sottocategoria', azione: 'Apri', vai: 'altro/budget' });
 
   return (
     <>
-      <header className="testata">
+      <header className={`testata${famiglia ? ' famiglia' : ''}`}>
         <div className="testata-riga">
-          <button type="button" className="pillola" title="La contabilità di Famiglia arriverà nella fase 1c">
-            Personale <Icona nome="giu" size={14} spessore={2.4} />
-          </button>
+          <SceltaContabilita />
           <div className="periodo">
             <button type="button" className="icona-btn" aria-label="Periodo precedente" onClick={() => setDelta(delta - 1)}><Icona nome="sx" size={18} /></button>
             <div className="testo"><b>{p.etichetta}</b><span>{p.intervallo}</span></div>
@@ -56,14 +60,14 @@ export function Home() {
         </div>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="small" style={{ opacity: 0.9, fontSize: 13 }}>Risparmio del mese (utile netto)</div>
+            <div className="small" style={{ opacity: 0.9, fontSize: 13 }}>{famiglia ? 'Avanzo del mese (entrate − spese)' : 'Risparmio del mese (utile netto)'}</div>
             <button type="button" className="icona-btn occhio-btn" aria-label={nascoste ? 'Mostra le cifre' : 'Nascondi le cifre'} onClick={alternaCifre}>
               <Icona nome={nascoste ? 'occhioChiuso' : 'occhio'} size={22} />
             </button>
           </div>
           <div className="grande num">{euro(ce.risparmio)}</div>
           <div style={{ fontSize: 13, opacity: 0.9 }}>
-            {tasso !== null ? `${tasso}% delle entrate · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%` : 'Stipendio non ancora arrivato nel periodo'}
+            {famiglia ? `Entrate ${euro(ce.entrate)} · spese ${euro(ce.spese)}` : tasso !== null ? `${tasso}% delle entrate · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%` : 'Stipendio non ancora arrivato nel periodo'}
           </div>
         </div>
         <div className="tessere">
@@ -73,7 +77,7 @@ export function Home() {
             {ce.contributiFamiglia > 0 && <div className="small" style={{ opacity: 0.85 }}>contributi Famiglia {euro(ce.contributiFamiglia)}</div>}
           </div>
           <div className="tessera">
-            <div className="small" style={{ opacity: 0.9 }}>Spese personali</div>
+            <div className="small" style={{ opacity: 0.9 }}>{famiglia ? 'Spese' : 'Spese personali'}</div>
             <div className="v num">{euro(ce.spese)}</div>
             {budgetTotale > 0 && (
               <>

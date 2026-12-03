@@ -44,3 +44,31 @@ export const COLORI_CONTO = ['#0E5E5A', '#3B4A9C', '#8A5300', '#7A3E8E', '#1F6FB
 export const CATEGORIE_NUOVE: Categoria[] = [
   { id: 'e-tredicesima', tipo: 'entrata', macro: 'Entrate', nome: 'Tredicesima', voceCashFlow: 'Tredicesima', attiva: true, ordine: -1 },
 ];
+
+// ---------- Contabilità di Famiglia ----------
+// Albero di partenza della Famiglia (modificabile in Altro → Categorie). Le entrate "Contributo …" sono una per
+// componente della famiglia: il nome viene dalle impostazioni (Famiglia → componenti).
+const SPESE_FAMIGLIA: Record<string, string[]> = {
+  Casa: ['Mutuo', 'Spese condominiali', 'Utenze', 'Manutenzione', 'Assicurazione casa', 'Tasse casa'],
+  'Arredo e lavori': ['Arredamento', 'Elettrodomestici', 'Lavori e ristrutturazione', 'Materiali'],
+  Figli: ['Asilo e scuola', 'Baby-sitter', 'Abbigliamento figli', 'Salute figli', 'Risparmio figli', 'Altro figli'],
+  'Acquisto casa': ['Caparre e acconti', 'Agenzia immobiliare', 'Notaio e imposte', 'Spese del mutuo'],
+  Altre: ['Spese bancarie', 'Regali e cerimonie', 'Altre spese'],
+};
+const CASHFLOW_FAMIGLIA: Record<string, string> = {
+  Casa: 'Casa', 'Arredo e lavori': 'Arredo e lavori', Figli: 'Figli', 'Acquisto casa': 'Acquisto casa', Altre: 'Altre spese',
+};
+const ENTRATE_FAMIGLIA = ['Assegno unico', 'Regali ricevuti', 'Interessi', 'Altre entrate'];
+
+export const idContributo = (membroId: string) => `fe-contributo-${membroId}`;
+
+export function categorieFamigliaDefault(membri: { id: string; nome: string }[] = [{ id: 'm1', nome: 'componente 1' }, { id: 'm2', nome: 'componente 2' }]): Categoria[] {
+  const out: Categoria[] = [];
+  let ordine = 0;
+  for (const [macro, nomi] of Object.entries(SPESE_FAMIGLIA)) {
+    for (const nome of nomi) out.push({ id: `fs-${slug(nome)}`, tipo: 'spesa', macro, nome, voceCashFlow: CASHFLOW_FAMIGLIA[macro], attiva: true, ordine: ordine++ });
+  }
+  for (const m of membri) out.push({ id: idContributo(m.id), tipo: 'entrata', macro: 'Entrate', nome: `Contributo ${m.nome}`, voceCashFlow: 'Contributi', attiva: true, ordine: ordine++ });
+  for (const nome of ENTRATE_FAMIGLIA) out.push({ id: `fe-${slug(nome)}`, tipo: 'entrata', macro: 'Entrate', nome, voceCashFlow: 'Altre entrate', attiva: true, ordine: ordine++ });
+  return out;
+}

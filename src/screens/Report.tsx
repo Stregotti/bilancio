@@ -6,6 +6,7 @@ import {
   budgetVoce, contoEconomico, euro, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi, periodo, periodoDi, statoBudget, MESI_BREVI,
 } from '../data/calc';
 import { Icona, Selettore, TestataChiara, classeStato, vai } from '../ui/comuni';
+import { useContabilita } from '../data/store';
 import { CashFlowVista } from './CashFlow';
 import { StoricoVista } from './Storico';
 
@@ -59,6 +60,7 @@ function ContoEconomicoVista() {
   const budgetMese = macroDiSpesa(s.categorie).reduce((t, m) => t + (budgetVoce(s.budget, s.categorie, anno, 'macro', m, [corrente.mese]) ?? 0), 0);
   const max = Math.max(...perMese, budgetMese, 1) * 1.1;
 
+  const famiglia = useContabilita() === 'famiglia';
   const tasso = ce.entrate >= 100 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
   const chiaviMesi = new Set(mesi.map((i) => chiaveMese(anno, i)));
   const noteMesi = noteAttive(s).filter((n) => n.collegamento === 'periodo' && chiaviMesi.has(n.collegatoA ?? '')).sort((x, y) => (x.collegatoA ?? '').localeCompare(y.collegatoA ?? ''));
@@ -75,8 +77,8 @@ function ContoEconomicoVista() {
       <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="small muted" style={{ fontSize: 13 }}>{titolo}</div>
         {riga('Entrate', `+${euro(ce.entrate)}`, { color: 'var(--ok)' })}
-        {riga('Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
-        {riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
+        {riga(famiglia ? 'Spese' : 'Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
+        {!famiglia && riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
         {riga(`Risparmio netto${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
       </section>
 
@@ -139,7 +141,7 @@ function ContoEconomicoVista() {
       </section>
 
       <section className="sezione">
-        <h2>Spese personali per mese, {anno}</h2>
+        <h2>{famiglia ? 'Spese' : 'Spese personali'} per mese, {anno}</h2>
         <div className="scheda" style={{ padding: '14px 12px 10px' }}>
           <div className="grafico" role="img" aria-label={`Spese personali per mese nel ${anno}`}>
             {budgetMese > 0 && <span className="linea-budget" style={{ bottom: `${(budgetMese / max) * 140}px` }} />}

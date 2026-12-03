@@ -90,7 +90,7 @@ export function saldoConto(conto: Conto, movimenti: Movimento[], finoA?: string)
 // Credito verso la contabilità di Famiglia: spese comuni anticipate e non ancora rimborsate.
 export const creditoFamiglia = (movimenti: Movimento[]) =>
   movimenti
-    .filter((m) => !m.eliminato && m.tipo === 'spesa' && m.comune && m.statoComune !== 'rimborsata')
+    .filter((m) => !m.eliminato && m.tipo === 'spesa' && m.comune && m.statoComune !== 'rimborsata' && m.statoComune !== 'contributo')
     .reduce((t, m) => t + m.importo * (m.quotaComune ?? 1), 0);
 
 // ---------- Conto Economico ----------
@@ -116,6 +116,8 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
     } else if (m.tipo === 'spesa') {
       const v = m.importo * quotaPersonale(m);
       spese += v;
+      // Quota comune lasciata alla Famiglia senza rimborso: conta come contributo.
+      if (m.comune && m.statoComune === 'contributo') contributiFamiglia += m.importo * (m.quotaComune ?? 1);
       if (m.categoriaId) {
         perCategoria.set(m.categoriaId, (perCategoria.get(m.categoriaId) ?? 0) + v);
         const macro = cat.get(m.categoriaId)?.macro ?? 'Da classificare';
