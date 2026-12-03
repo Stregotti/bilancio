@@ -18,6 +18,9 @@ export interface Mappatura {
   invertiSegno?: boolean; // es. estratti conto delle carte, dove le spese sono positive
   contoId?: string;       // ultimo conto usato con questo formato
   aCapo40?: boolean;      // descrizioni spezzate in righe da 40 caratteri
+  ordineData?: 'gma' | 'mga'; // date testuali giorno/mese/anno (italiano) o mese/giorno/anno (americano)
+  colRiferimento?: number;    // identificativo univoco della transazione, se il file ce l'ha
+  colNumeroCarta?: number;    // numero (mascherato) della carta, per riconoscere il conto
 }
 
 export type Azione = TipoMovimento | 'salta';
@@ -36,6 +39,7 @@ export interface ImpostazioniImport {
   mappature: Mappatura[];
   regole: Regola[];
   categorieBanca: Record<string, string>; // categoria della banca → id categoria dell'app
+  contiPerFile?: Record<string, string>;  // numero di conto o carta trovato nel file → id del conto
 }
 
 export interface RigaBanca {
@@ -66,20 +70,26 @@ export interface FileBanca {
   righe: RigaBanca[];
   saldoFinale?: number;
   dataSaldo?: string;     // AAAA-MM-GG del saldo finale indicato nel file
+  identificativo?: string; // numero di conto o carta indicato nel file (mascherato)
   nota?: string;
 }
 
 // ---------- Utilità ----------
 const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function leggiData(v: CellaLetta): string | null {
+export function leggiData(v: CellaLetta, ordine: 'gma' | 'mga' = 'gma'): string | null {
   if (v instanceof Date) return iso(v);
   if (typeof v === 'number' && v > 20000 && v < 80000) return iso(dataDaSeriale(v));
   if (typeof v !== 'string') return null;
   let m = v.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = v.trim().match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2}|\d{4})\b/);
-  if (m) { const a = m[3].length === 2 ? `20${m[3]}` : m[3]; return `${a}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
+  if (m) {
+    const a = m[3].length === 2 ? `20${m[3]}` : m[3];
+    const [g, me] = ordine === 'mga' ? [m[2], m[1]] : [m[1], m[2]];
+    if (Number(me) < 1 || Number(me) > 12 || Number(g) < 1 || Number(g) > 31) return null;
+    return `${a}-${me.padStart(2, '0')}-${g.padStart(2, '0')}`;
+  }
   return null;
 }
 
@@ -129,13 +139,38 @@ export function rigaIntestazione(t: Tabella): number {
 
 export const firmaDi = (t: Tabella, r: number) => (t[r] ?? []).map((c) => String(c ?? '').trim().toLowerCase()).join('|');
 
+/** Ordine delle date testuali nella colonna: se un primo numero supera 12 è giorno/mese, se lo supera il secondo è mese/giorno. */
+export function ordineDate(t: Tabella, r: number, col: number): 'gma' | 'mga' {
+  for (const x of t.slice(r + 1)) {
+    const m = typeof x?.[col] === 'string' ? (x[col] as string).match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-]\d{2,4}/) : null;
+    if (!m) continue;
+    if (Number(m[1]) > 12) return 'gma';
+    if (Number(m[2]) > 12) return 'mga';
+  }
+  return 'gma';
+}
+
+/** Numero di conto o di carta indicato nel file (in testa o in una colonna), per proporre il conto giusto. */
+export function identificativoFile(t: Tabella, r: number, mp: Mappatura): string | undefined {
+  if (mp.colNumeroCarta !== undefined) {
+    const v = t.slice(r + 1).map((x) => String(x?.[mp.colNumeroCarta!] ?? '').trim()).find((x) => /\d{3,}/.test(x));
+    if (v) return v.replace(/[^\d]/g, '').slice(-5);
+  }
+  for (const riga of t.slice(0, r)) {
+    const testo = riga.filter((c) => c !== null).join(' ');
+    const m = testo.match(/(?:conto corrente|numero (?:di )?(?:conto|carta)|iban)\s*:?\s*([\dX*\- ]{4,})/i) ?? testo.match(/^[X*]{2,}[\dX*\-]*?(\d{4,})$/i);
+    if (m) { const d = m[1].replace(/[^\d]/g, ''); if (d.length >= 4) return d.slice(-5); }
+  }
+  return undefined;
+}
+
 /** Mappatura proposta: da quelle salvate, da un formato noto o indovinata dalle intestazioni. */
 export function proponiMappatura(t: Tabella, salvate: Mappatura[]): { mappatura: Mappatura; riga: number; nota?: string; certa: boolean } {
   const r = rigaIntestazione(t);
   const firma = firmaDi(t, r);
   const nota = t.slice(0, r).map((x) => x.filter((c) => c !== null && c !== '').join(' ')).find((x) => /^nota/i.test(x));
   const salvata = salvate.find((m) => m.firma === firma);
-  if (salvata) return { mappatura: salvata, riga: r, nota, certa: true };
+  if (salvata) return { mappatura: { ...salvata, ordineData: ordineDate(t, r, salvata.colData) }, riga: r, nota, certa: true };
   const h = (t[r] ?? []).map((c) => String(c ?? '').trim().toLowerCase());
   if (h.includes('data_operazione') && h.includes('descrizione_completa')) {
     return {
@@ -147,13 +182,25 @@ export function proponiMappatura(t: Tabella, salvate: Mappatura[]): { mappatura:
       },
     };
   }
+  if (h.includes('compare sul tuo estratto conto come') && h.includes('riferimento')) {
+    const colData = h.indexOf('data');
+    return {
+      riga: r, nota, certa: true,
+      mappatura: {
+        firma, nome: 'Formato riconosciuto (carta)', colData, colImporto: h.indexOf('importo'), invertiSegno: true,
+        colDescrizione: h.indexOf('descrizione'), colCategoria: trova(h, /^dettagli completi$/),
+        colRiferimento: h.indexOf('riferimento'), colNumeroCarta: trova(h, /^numero di carta$/), ordineData: ordineDate(t, r, colData),
+      },
+    };
+  }
   const colData = trova(h, /data.*(oper|contab)/, /^data$/, /date/, /data/) ?? 0;
   const colEntrate = trova(h, /entrat|avere|accredit|^credit/);
   const colUscite = trova(h, /uscit|^dare|addebit|^debit/);
   return {
     riga: r, nota, certa: false,
     mappatura: {
-      firma, nome: 'Formato personalizzato', colData,
+      firma, nome: 'Formato personalizzato', colData, ordineData: ordineDate(t, r, colData),
+      colRiferimento: trova(h, /riferimento|reference|id transazione/), colNumeroCarta: trova(h, /numero (di )?carta|card number/),
       colValuta: trova(h, /valuta/),
       colImporto: colEntrate !== undefined && colUscite !== undefined ? undefined : trova(h, /importo|amount|ammontare|valore/),
       colEntrate: colEntrate !== undefined && colUscite !== undefined ? colEntrate : undefined,
@@ -216,7 +263,11 @@ export function analizzaDescrizione(testoGrezzo: string, tipoBanca?: string): { 
     const cau = t.match(/(?:Info-Cli|Causale):\s*(.+?)$/i)?.[1];
     return { controparte: maiuscole(m[1].replace(/,.*$/, '')), causale: cau?.trim() };
   }
-  return { controparte: maiuscole((tipoBanca || t).slice(0, 60)) };
+  // Esercente in un campo a larghezza fissa ("NOME ESERCENTE        CITTÀ"): prendo il nome, senza codici d'ordine.
+  const campo = testoGrezzo.trim().split(/\s{2,}/)[0];
+  const nome = (campo || tipoBanca || t).split(/\s+/).map((w) => w.split('*').filter((p, i) => i === 0 || !(/\d/.test(p) && (p.length >= 5 || /[a-z]/i.test(p)))).join('*'))
+    .filter((w) => w && !(/\d/.test(w) && /[a-z]/i.test(w) && w.length >= 5) && !/^\d{6,}$/.test(w)).join(' ').replace(/\*$/, '');
+  return { controparte: maiuscole((nome || t).slice(0, 60)) };
 }
 
 export function leggiRighe(t: Tabella, rIntest: number, mp: Mappatura, contoId: string): FileBanca {
@@ -224,7 +275,7 @@ export function leggiRighe(t: Tabella, rIntest: number, mp: Mappatura, contoId: 
   const conteggio = new Map<string, number>();
   for (let r = rIntest + 1; r < t.length; r++) {
     const x = t[r] ?? [];
-    const dataContabile = leggiData(x[mp.colData] ?? null);
+    const dataContabile = leggiData(x[mp.colData] ?? null, mp.ordineData);
     if (!dataContabile) continue;
     let importo: number | null;
     if (mp.colImporto !== undefined) importo = leggiImporto(x[mp.colImporto] ?? null);
@@ -240,7 +291,7 @@ export function leggiRighe(t: Tabella, rIntest: number, mp: Mappatura, contoId: 
     const tipoBanca = mp.colTipo !== undefined ? String(x[mp.colTipo] ?? '').trim() || undefined : undefined;
     const categoriaBanca = mp.colCategoria !== undefined ? String(x[mp.colCategoria] ?? '').trim() || undefined : undefined;
     const a = analizzaDescrizione(testo, tipoBanca);
-    const valuta = mp.colValuta !== undefined ? leggiData(x[mp.colValuta] ?? null) : null;
+    const valuta = mp.colValuta !== undefined ? leggiData(x[mp.colValuta] ?? null, mp.ordineData) : null;
     let data = a.dataReale ?? dataContabile;
     if (!a.dataReale && valuta && valuta < dataContabile && /carta|pos|bancomat/i.test(tipoBanca ?? testo)) data = valuta;
     if (data > dataContabile) data = dataContabile;
@@ -251,7 +302,8 @@ export function leggiRighe(t: Tabella, rIntest: number, mp: Mappatura, contoId: 
       a.causale && !generica ? norm(a.causale).split(' ').slice(0, 5).join(' ') : '',
       a.mandato ?? '',
     ].filter(Boolean).join(' · ');
-    const base = `${contoId}|${dataContabile}|${importo.toFixed(2)}|${testo.replace(/\s+/g, ' ').toLowerCase()}`;
+    const riferimento = mp.colRiferimento !== undefined ? String(x[mp.colRiferimento] ?? '').trim() : '';
+    const base = riferimento ? `${contoId}|rif|${riferimento}` : `${contoId}|${dataContabile}|${importo.toFixed(2)}|${testo.replace(/\s+/g, ' ').toLowerCase()}`;
     const k = (conteggio.get(base) ?? 0) + 1;
     conteggio.set(base, k);
     righe.push({
@@ -269,7 +321,7 @@ export function leggiRighe(t: Tabella, rIntest: number, mp: Mappatura, contoId: 
     if (md) dataSaldo = leggiData(md[1]) ?? undefined;
   }
   if (saldoFinale !== undefined && !dataSaldo) dataSaldo = righe.reduce((m, r) => (r.dataContabile > m ? r.dataContabile : m), '');
-  return { mappatura: mp, righe, saldoFinale, dataSaldo };
+  return { mappatura: mp, righe, saldoFinale, dataSaldo, identificativo: identificativoFile(t, rIntest, mp) };
 }
 
 // ---------- Proposta di classificazione ----------
@@ -283,6 +335,9 @@ const CATEGORIE_BANCA_BASE: Record<string, string[]> = {
   'salute e bellezza': ['s-spese-mediche', 'Spese mediche', 'Sp. Mediche', 'Salute'],
   'regali e donazioni': ['s-regali', 'Regali'],
   'carburanti': ['s-carburante', 'Carburante'],
+  'supermercato': ['s-alimentari', 'Alimentari', 'Spesa'],
+  'calzature': ['s-vestiti', 'Vestiti', 'Abbigliamento'],
+  'abbigliamento': ['s-vestiti', 'Vestiti', 'Abbigliamento'],
 };
 
 export function categoriaDaBanca(nome: string | undefined, segno: number, categorie: Categoria[], imparate: Record<string, string>): string | undefined {
@@ -325,6 +380,11 @@ export function proponi(r: RigaBanca, contoId: string, conti: Conto[], categorie
   if (r.importo < 0 && /prelievo/i.test(`${r.tipoBanca ?? ''} ${r.categoriaBanca ?? ''}`)) {
     const contanti = conti.find((c) => c.tipo === 'contanti' && c.attivo);
     if (contanti) return { azione: 'giroconto', contoAltroId: contanti.id, causale: 'prelievo', descrizione: 'Prelievo contanti', origine: 'automatica' };
+  }
+  // Sul conto della carta: il pagamento dell'estratto conto arriva dal conto di addebito.
+  const questo = conti.find((c) => c.id === contoId);
+  if (r.importo > 0 && questo?.tipo === 'carta' && questo.contoAddebitoId && /addebito|pagamento|payment|ricevut/i.test(r.testo)) {
+    return { azione: 'giroconto', contoAltroId: questo.contoAddebitoId, causale: 'addebito_carta', descrizione: `Addebito ${questo.nome}`, origine: 'automatica' };
   }
   // Addebito dell'estratto conto di una carta collegata a questo conto: se c'è una sola carta di quel circuito.
   if (r.importo < 0) {

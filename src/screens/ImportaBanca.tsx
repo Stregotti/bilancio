@@ -6,7 +6,7 @@ import { euro, euroVisibile, MESI_BREVI, saldoConto } from '../data/calc';
 import { Icona, toast, vai } from '../ui/comuni';
 import { leggiTabella, type Tabella } from '../importa/leggiFile';
 import {
-  abbina, aggiornaRegole, aMovimento, classificata, leggiRighe, nuovaRegola, proponi, proponiMappatura,
+  abbina, aggiornaRegole, aMovimento, classificata, identificativoFile, leggiRighe, nuovaRegola, proponi, proponiMappatura,
   type Abbinamento, type Azione, type Classificazione, type FileBanca, type ImpostazioniImport, type Mappatura, type RigaBanca,
 } from '../importa/banca';
 
@@ -132,7 +132,17 @@ function Revisione({ fase, testata, indietro, fatto }: {
   const s = useStato();
   const imp = s.impostazioni.importBanca ?? VUOTE;
   const contiImport = s.conti.filter((c) => c.attivo && c.tipo !== 'contanti');
+  const identificativo = identificativoFile(fase.tabella, fase.riga, fase.mappatura);
   const indovina = () => {
+    // Prima il numero di conto o carta scritto nel file (già visto, o uguale alle ultime cifre del conto)…
+    if (identificativo) {
+      const noto = imp.contiPerFile?.[identificativo];
+      if (noto && s.conti.some((c) => c.id === noto)) return noto;
+      const perCifre = contiImport.filter((c) => c.ultime4 && identificativo.endsWith(c.ultime4.replace(/\D/g, '')));
+      if (perCifre.length === 1) return perCifre[0].id;
+      return ''; // numero nuovo: chiedo, per non mettere i movimenti di una carta su un'altra dello stesso tipo
+    }
+    // …poi l'ultimo conto usato con questo formato.
     if (fase.mappatura.contoId && s.conti.some((c) => c.id === fase.mappatura.contoId)) return fase.mappatura.contoId;
     const n = fase.mappatura.nome.toLowerCase();
     return contiImport.find((c) => `${c.nome} ${c.istituto ?? ''}`.toLowerCase().includes(n))?.id ?? '';
@@ -157,7 +167,7 @@ function Revisione({ fase, testata, indietro, fatto }: {
       <>
         {testata('Importa dalla banca', indietro)}
         <main className="pagina">
-          <label className="campo">Su quale conto sono questi movimenti?
+          <label className="campo">{identificativo ? `Su quale conto sono questi movimenti? (nel file: …${identificativo.slice(-4)})` : 'Su quale conto sono questi movimenti?'}
             <select value={contoId} onChange={(e) => setContoId(e.target.value)}>
               <option value="">Scegli…</option>
               {contiImport.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
@@ -180,6 +190,7 @@ function Revisione({ fase, testata, indietro, fatto }: {
     filtro === 'tutte' ? true : filtro === 'nuove' ? abbinamenti[r.n].stato === 'nuova'
       : filtro === 'presenti' ? abbinamenti[r.n].stato !== 'nuova' : daImportare(r) && !classificata(scelta(r)));
   const pronte = visibili.filter((r) => daImportare(r) && classificata(scelta(r)) && scelta(r).azione !== 'salta');
+  const daCollegare = visibili.filter((r) => abbinamenti[r.n].stato === 'presente' && !forza.has(r.n)).length;
 
   function applica(r: RigaBanca, c: Classificazione, simili: boolean) {
     const n = new Map(scelte);
@@ -208,7 +219,8 @@ function Revisione({ fase, testata, indietro, fatto }: {
       // Regole: ogni classificazione confermata (anche "salta") vale per le prossime volte.
       const nuoveRegole = visibili.filter((r) => daImportare(r) && classificata(scelta(r))).map((r) => nuovaRegola(r, scelta(r)));
       const mappature = [...imp.mappature.filter((m) => m.firma !== file.mappatura.firma), { ...file.mappatura, contoId: conto.id }];
-      await store.salvaImpostazioni({ importBanca: { ...imp, mappature, regole: aggiornaRegole(imp.regole, nuoveRegole) } });
+      const contiPerFile = file.identificativo ? { ...(imp.contiPerFile ?? {}), [file.identificativo]: conto.id } : imp.contiPerFile;
+      await store.salvaImpostazioni({ importBanca: { ...imp, mappature, contiPerFile, regole: aggiornaRegole(imp.regole, nuoveRegole) } });
       fatto({ contoId: conto.id, importati: nuovi.length, collegati: collegati.length, saldoFinale: file.saldoFinale, dataSaldo: file.dataSaldo });
     } catch (e) {
       toast(`Import non riuscito: ${(e as Error).message}`);
@@ -269,8 +281,8 @@ function Revisione({ fase, testata, indietro, fatto }: {
         )}
       </main>
       <div className="piede-import">
-        <button type="button" className="btn pieno largo" disabled={inCorso || pronte.length === 0} onClick={importa}>
-          {inCorso ? 'Import in corso…' : `Importa ${pronte.length} moviment${pronte.length === 1 ? 'o' : 'i'}`}
+        <button type="button" className="btn pieno largo" disabled={inCorso || (pronte.length === 0 && daCollegare === 0)} onClick={importa}>
+          {inCorso ? 'Import in corso…' : pronte.length === 0 && daCollegare > 0 ? `Conferma ${daCollegare} già present${daCollegare === 1 ? 'e' : 'i'}` : `Importa ${pronte.length} moviment${pronte.length === 1 ? 'o' : 'i'}`}
         </button>
         <div className="small muted" style={{ textAlign: 'center', minHeight: 18 }}>
           {conteggi.dafare > 0 ? `${conteggi.dafare} da classificare: restano fuori finché non scegli` : 'I già presenti vengono collegati, non duplicati'}
