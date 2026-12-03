@@ -264,7 +264,7 @@ export function analizzaDescrizione(testoGrezzo: string, tipoBanca?: string): { 
     return { controparte: maiuscole(m[1].replace(/,.*$/, '')), causale: cau?.trim() };
   }
   // Esercente in un campo a larghezza fissa ("NOME ESERCENTE        CITTÀ"): prendo il nome, senza codici d'ordine.
-  const campo = testoGrezzo.trim().split(/\s{2,}/)[0];
+  const campo = /\S\s{2,}\S/.test(testoGrezzo.trim()) ? testoGrezzo.trim().split(/\s{2,}/)[0] : '';
   const nome = (campo || tipoBanca || t).split(/\s+/).map((w) => w.split('*').filter((p, i) => i === 0 || !(/\d/.test(p) && (p.length >= 5 || /[a-z]/i.test(p)))).join('*'))
     .filter((w) => w && !(/\d/.test(w) && /[a-z]/i.test(w) && w.length >= 5) && !/^\d{6,}$/.test(w)).join(' ').replace(/\*$/, '');
   return { controparte: maiuscole((nome || t).slice(0, 60)) };
@@ -393,6 +393,11 @@ export function proponi(r: RigaBanca, contoId: string, conti: Conto[], categorie
     const candidate = carte.filter((c) => norm(`${c.nome} ${c.istituto ?? ''}`).split(' ').some((w) => w.length >= 4 && t.includes(w)));
     if (candidate.length === 1) return { azione: 'giroconto', contoAltroId: candidate[0].id, causale: 'addebito_carta', descrizione: `Addebito ${candidate[0].nome}`, origine: 'automatica' };
   }
+  // Ritenute fiscali su interessi e dividendi: riducono i proventi (rettifica dell'entrata).
+  if (r.importo < 0 && /^rit(enuta|\.|en\.)/i.test(`${r.tipoBanca ?? ''} ${r.testo}`.trim())) {
+    const prov = categorie.find((c) => c.tipo === 'entrata' && c.attiva !== false && (c.id === 'e-proventi-finanziari' || /proventi finanziari/i.test(c.nome)));
+    if (prov) return { azione: 'entrata', categoriaId: prov.id, descrizione, origine: 'automatica' };
+  }
   const cat = categoriaDaBanca(r.categoriaBanca, r.importo, categorie, imp.categorieBanca);
   if (cat) return { azione: r.importo >= 0 ? 'entrata' : 'spesa', categoriaId: cat, descrizione, origine: 'banca' };
   return { azione: r.importo >= 0 ? 'entrata' : 'spesa', descrizione, origine: 'nessuna' };
@@ -412,7 +417,9 @@ export function abbina(righe: RigaBanca[], conto: Conto, movimenti: Movimento[])
   const giorni = (a: string, b: string) => Math.abs((Date.parse(a) - Date.parse(b)) / 86400000);
   const out: Abbinamento[] = righe.map((r) => {
     if (perRif.has(r.rif)) return { stato: 'importata', movimentoId: perRif.get(r.rif) };
-    if (r.dataContabile < conto.dataSaldoIniziale) return { stato: 'esclusa' };
+    // Le spese fatte prima del saldo iniziale sono già comprese nel saldo (si registrano quando si fanno),
+    // anche se la banca le ha contabilizzate dopo.
+    if (r.data < conto.dataSaldoIniziale) return { stato: 'esclusa' };
     return { stato: 'nuova' };
   });
   // Abbinamento con i movimenti inseriti a mano: prima le date più vicine.
@@ -448,9 +455,7 @@ function movimentoVerso(m: Movimento, contoId: string): number {
 
 // ---------- Da riga a movimento ----------
 export function aMovimento(r: RigaBanca, c: Classificazione, conto: Conto): Omit<Movimento, 'creatoIl' | 'modificatoIl'> {
-  // Un pagamento fatto prima della data del saldo iniziale ma registrato dopo entra alla data del saldo.
-  const data = r.data < conto.dataSaldoIniziale ? conto.dataSaldoIniziale : r.data;
-  const base = { id: `banca-${r.rif}`, data, descrizione: c.descrizione, rifBanca: r.rif, testoBanca: r.testo };
+  const base = { id: `banca-${r.rif}`, data: r.data, descrizione: c.descrizione, rifBanca: r.rif, testoBanca: r.testo };
   if (c.azione === 'giroconto') {
     const esce = r.importo < 0;
     return { ...base, tipo: 'giroconto', importo: Math.abs(r.importo), contoId: esce ? conto.id : c.contoAltroId!, contoDestId: esce ? c.contoAltroId : conto.id, causale: c.causale ?? 'altro' };

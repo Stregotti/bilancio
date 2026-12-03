@@ -18,7 +18,7 @@ type Fase =
   | { f: 'file' }
   | { f: 'formato'; tabella: Tabella; riga: number; mappatura: Mappatura; nomeFile: string }
   | { f: 'revisione'; tabella: Tabella; riga: number; mappatura: Mappatura; nomeFile: string; nota?: string }
-  | { f: 'fatto'; contoId: string; importati: number; collegati: number; saldoFinale?: number; dataSaldo?: string };
+  | { f: 'fatto'; contoId: string; importati: number; collegati: number; saldoFinale?: number; dataSaldo?: string; dal: string; al: string };
 
 export function ImportaBanca() {
   const [fase, setFase] = useState<Fase>({ f: 'file' });
@@ -80,6 +80,7 @@ export function ImportaBanca() {
         <div className="scheda pad" style={{ fontSize: 14 }}>
           <b>{fase.importati} movimenti importati</b> su {conto.nome}{fase.collegati ? `, ${fase.collegati} già presenti riconosciuti` : ''}.
         </div>
+        <Riscontro conto={conto} dal={fase.dal} al={fase.al} />
         {fase.saldoFinale !== undefined && fase.dataSaldo && <VerificaSaldo conto={conto} saldo={fase.saldoFinale} data={fase.dataSaldo} />}
         <button type="button" className="btn pieno largo" onClick={() => vai(`movimenti`)}>Vai ai movimenti</button>
         <button type="button" className="btn largo" onClick={() => setFase({ f: 'file' })}>Importa un altro file</button>
@@ -127,7 +128,7 @@ function Revisione({ fase, testata, indietro, fatto }: {
   fase: Extract<Fase, { f: 'revisione' }>;
   testata: (t: string, i: () => void) => ReactNode;
   indietro: () => void;
-  fatto: (x: { contoId: string; importati: number; collegati: number; saldoFinale?: number; dataSaldo?: string }) => void;
+  fatto: (x: { contoId: string; importati: number; collegati: number; saldoFinale?: number; dataSaldo?: string; dal: string; al: string }) => void;
 }) {
   const s = useStato();
   const imp = s.impostazioni.importBanca ?? VUOTE;
@@ -221,7 +222,11 @@ function Revisione({ fase, testata, indietro, fatto }: {
       const mappature = [...imp.mappature.filter((m) => m.firma !== file.mappatura.firma), { ...file.mappatura, contoId: conto.id }];
       const contiPerFile = file.identificativo ? { ...(imp.contiPerFile ?? {}), [file.identificativo]: conto.id } : imp.contiPerFile;
       await store.salvaImpostazioni({ importBanca: { ...imp, mappature, contiPerFile, regole: aggiornaRegole(imp.regole, nuoveRegole) } });
-      fatto({ contoId: conto.id, importati: nuovi.length, collegati: collegati.length, saldoFinale: file.saldoFinale, dataSaldo: file.dataSaldo });
+      const date = righe.map((r) => r.dataContabile).sort();
+      fatto({
+        contoId: conto.id, importati: nuovi.length, collegati: collegati.length, saldoFinale: file.saldoFinale, dataSaldo: file.dataSaldo,
+        dal: date[0] > conto.dataSaldoIniziale ? date[0] : conto.dataSaldoIniziale, al: file.dataSaldo ?? date[date.length - 1],
+      });
     } catch (e) {
       toast(`Import non riuscito: ${(e as Error).message}`);
       setInCorso(false);
@@ -394,31 +399,49 @@ function SchedaRiga({ r, c, conto, abb, forzata, simili, chiudi, applica, altern
   );
 }
 
-// ---------- Verifica del saldo con quello indicato dalla banca ----------
+// ---------- Riscontro: movimenti dell'app senza corrispondenza nel file della banca ----------
+function Riscontro({ conto, dal, al }: { conto: Conto; dal: string; al: string }) {
+  const s = useStato();
+  const nomeCat = new Map(s.categorie.map((c) => [c.id, c.nome]));
+  const soloApp = s.movimenti
+    .filter((m) => !m.eliminato && !m.rifBanca && m.data >= dal && m.data <= al && (m.contoId === conto.id || m.contoDestId === conto.id))
+    .sort((a, b) => a.data.localeCompare(b.data));
+  return (
+    <section className="sezione" style={{ gap: 6 }}>
+      <h2>Riscontro con la banca, {dataBreve(dal)} – {dataBreve(al)}</h2>
+      {soloApp.length === 0
+        ? <div className="scheda pad ok-text" style={{ fontSize: 14 }}><b>Tutto combacia:</b> ogni movimento dell'app su {conto.nome} in questo periodo è anche nel file della banca.</div>
+        : (
+          <>
+            <p className="small muted" style={{ margin: 0 }}>Questi movimenti sono nell'app ma non nel file: spese che la banca non ha ancora registrato, oppure da controllare (importo o conto diverso).</p>
+            <div className="scheda">{soloApp.map((m) => {
+              const entra = (m.tipo === 'entrata' && m.contoId === conto.id) || (m.tipo === 'giroconto' && m.contoDestId === conto.id);
+              const v = (entra ? 1 : -1) * m.importo;
+              return (
+                <button type="button" key={m.id} className="riga" onClick={() => vai(`nuovo?id=${m.id}`)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>
+                  <div className="corpo"><div className="titolo">{m.descrizione || nomeCat.get(m.categoriaId ?? '') || 'Giroconto'}</div><div className="sotto">{dataBreve(m.data)}</div></div>
+                  <div className={`importo num ${v > 0 ? 'ok-text' : ''}`}>{v > 0 ? '+' : '−'}{euro(Math.abs(v))}</div>
+                </button>
+              );
+            })}</div>
+          </>
+        )}
+    </section>
+  );
+}
+
+// ---------- Saldo indicato dalla banca (solo informativo) ----------
 function VerificaSaldo({ conto, saldo, data }: { conto: Conto; saldo: number; data: string }) {
   const s = useStato();
   const app = saldoConto(conto, s.movimenti, giornoDopo(data));
   const diff = Math.round((saldo - app) * 100) / 100;
-  const cat = s.categorie.find((c) => c.tipo === 'spesa' && c.attiva && /ammanc/i.test(c.nome)) ?? s.categorie.find((c) => c.tipo === 'spesa' && c.attiva && /altr/i.test(c.nome));
-  async function allinea() {
-    if (!cat) return toast('Manca una categoria "Ammanchi"');
-    await store.salvaMovimento({
-      data, tipo: 'spesa', importo: -diff, contoId: conto.id, categoriaId: cat.id,
-      descrizione: `Allineamento saldo ${conto.nome}`, note: `Saldo app ${euroVisibile(app, true)}, saldo banca ${euroVisibile(saldo, true)} al ${data}`,
-    });
-    toast('Saldo allineato');
-  }
   return (
     <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 14 }}>
-      <b>Verifica del saldo al {dataBreve(data)} {data.slice(0, 4)}</b>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Saldo della banca</span><span className="num">{euro(saldo, true)}</span></div>
-      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Saldo nell'app</span><span className="num">{euro(app, true)}</span></div>
+      <b>Saldo al {dataBreve(data)} {data.slice(0, 4)}</b>
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Secondo la banca</span><span className="num">{euro(saldo, true)}</span></div>
+      <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Nell'app</span><span className="num">{euro(app, true)}</span></div>
       {Math.abs(diff) < 0.005 ? <div className="ok-text"><b>Coincidono.</b></div> : (
-        <>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>Differenza</b><b className="num bad-text">{diff > 0 ? '+' : ''}{euro(diff, true)}</b></div>
-          <p className="small muted" style={{ margin: 0 }}>Può dipendere da pagamenti con carta non ancora registrati dalla banca, o da movimenti inseriti a mano con un importo diverso. Se non trovi la causa, puoi registrare la differenza in "{cat?.nome ?? 'Ammanchi'}".</p>
-          <button type="button" className="btn largo" onClick={allinea}>Registra la differenza</button>
-        </>
+        <p className="small muted" style={{ margin: 0 }}>Differenza {diff > 0 ? '+' : ''}{euro(diff, true)}: l'app registra le spese quando le fai, la banca quando le contabilizza, quindi i due saldi possono non coincidere. Conta che i movimenti combacino.</p>
       )}
     </section>
   );
