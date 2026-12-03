@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { store, useStato } from '../data/store';
 import type { Conto } from '../data/types';
-import { euro, oggi, saldoConto } from '../data/calc';
+import { euro, euroVisibile, oggi, saldoConto } from '../data/calc';
 import { toast } from '../ui/comuni';
 
 // Allinea il saldo dell'app a quello reale: la differenza diventa un movimento nella categoria "Ammanchi"
@@ -20,7 +20,7 @@ export function AllineaSaldo({ conto, chiudi }: { conto: Conto; chiudi: () => vo
     // Saldo più basso del previsto = spesa non registrata; più alto = rettifica (spesa negativa).
     await store.salvaMovimento({
       data: oggi(), tipo: 'spesa', importo: -diff, contoId: conto.id, categoriaId: cat.id,
-      descrizione: `Allineamento saldo ${conto.nome}`, note: `Saldo app ${euro(attuale, true)}, saldo reale ${euro(v, true)}`,
+      descrizione: `Allineamento saldo ${conto.nome}`, note: `Saldo app ${euroVisibile(attuale, true)}, saldo reale ${euroVisibile(v, true)}`,
     });
     toast('Saldo allineato');
     chiudi();

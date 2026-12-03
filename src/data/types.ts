@@ -17,6 +17,8 @@ export interface Movimento {
   comune?: boolean; // spesa comune pagata con soldi personali
   quotaComune?: number; // 0–1
   statoComune?: 'da_rimborsare' | 'rimborsata';
+  rifBanca?: string;   // impronta della riga del file della banca da cui viene (evita doppioni)
+  testoBanca?: string; // descrizione originale della banca
   creatoIl: string;
   modificatoIl: string;
   eliminato?: boolean;
@@ -113,6 +115,7 @@ export interface Impostazioni {
   obiettivoRisparmio: number; // 0–1
   contoPredefinitoId?: string;
   pmlUsaPeriodo: boolean; // Conto Economico e budget per periodo invece che per mese solare
+  importBanca?: import('../importa/banca').ImpostazioniImport; // formati dei file, regole di classificazione
 }
 
 export const IMPOSTAZIONI_DEFAULT: Impostazioni = {

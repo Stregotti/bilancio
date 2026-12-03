@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ImportaBanca } from './ImportaBanca';
 import { ElencoNote, NoteCollegate, SchedaNota } from './Note';
 import { impostaDefaultNascosti, impostaNascoste, useDefaultNascosti } from '../data/privacy';
 import {
@@ -51,6 +52,7 @@ export function Altro({ sezione }: { sezione?: string }) {
   if (sezione === 'drive') return <Sottopagina titolo="Google Drive"><PaginaDrive /></Sottopagina>;
   if (sezione === 'nota') return <Sottopagina titolo="Nota integrativa"><ElencoNote /></Sottopagina>;
   if (sezione === 'nota-scheda') return <SchedaNota />;
+  if (sezione === 'importa') return <ImportaBanca />;
   return <StatoPatrimoniale />;
 }
 
@@ -67,6 +69,7 @@ function StatoPatrimoniale() {
   const totale = attivi.reduce((t, c) => t + saldoConto(c, s.movimenti), 0) + credito;
   const menu: [string, string, string][] = [
     ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
+    ['Importa dalla banca', 'Movimenti da file Excel o CSV della banca', 'altro/importa'],
     ['Conti e carte', 'Saldi di apertura, chiusure e addebiti delle carte', 'altro/conti'],
     ['Spese ricorrenti', s.ricorrenti.filter((r) => r.attiva).length ? `${s.ricorrenti.filter((r) => r.attiva).length} attive` : 'Mutuo, abbonamenti, asilo…', 'altro/ricorrenti'],
     ['Categorie', `${s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).length} voci di spesa, ${s.categorie.filter((c) => c.tipo === 'entrata' && c.attiva).length} di entrata`, 'altro/categorie'],
@@ -480,6 +483,7 @@ function Dati() {
       <div className="scheda pad small" style={{ fontSize: 13 }}>
         {s.movimenti.filter((m) => !m.eliminato).length} movimenti, {s.conti.length} conti. {s.drive.collegato ? 'Salvati anche sul tuo Google Drive.' : 'Per ora solo su questo telefono: collega Google Drive per salvarli.'}
       </div>
+      <button type="button" className="btn pieno largo" onClick={() => vai('altro/importa')}>Importa movimenti dalla banca</button>
       <EsportaExcel />
       <h2 style={{ marginTop: 8 }}>Altri strumenti</h2>
       <label className="btn bordo largo" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>

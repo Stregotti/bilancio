@@ -144,6 +144,22 @@ class Store {
     return completo;
   }
 
+  // Più movimenti in una volta (import dalla banca).
+  async salvaMovimenti(lista: (Omit<Movimento, 'creatoIl' | 'modificatoIl'> & { creatoIl?: string })[]) {
+    if (!lista.length) return;
+    const ora = new Date().toISOString();
+    const completi: Movimento[] = lista.map((m) => ({ ...m, creatoIl: m.creatoIl ?? ora, modificatoIl: ora }));
+    const db = await this.db!;
+    const tx = db.transaction('movimenti', 'readwrite');
+    completi.forEach((m) => tx.objectStore('movimenti').put(m));
+    await new Promise<void>((ok, ko) => { tx.oncomplete = () => ok(); tx.onerror = () => ko(tx.error); });
+    const ids = new Set(completi.map((m) => m.id));
+    const daInviare = [...new Set([...this.stato.daInviare, ...ids])];
+    await this.kvSet('daInviare', daInviare);
+    this.imposta({ movimenti: [...this.stato.movimenti.filter((x) => !ids.has(x.id)), ...completi], daInviare });
+    this.onModifica();
+  }
+
   // Cancellazione logica: la riga resta, marcata come eliminata (specifiche, sezione 2).
   async eliminaMovimento(id: string) {
     const m = this.stato.movimenti.find((x) => x.id === id);

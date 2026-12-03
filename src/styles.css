@@ -158,3 +158,9 @@ h2 { margin: 0; font-size: 15px; font-weight: 700; }
 .occhio-btn { width: 44px; height: 44px; margin: -10px -10px -10px 0; }
 .etichetta-nota { display: inline-block; margin-top: 4px; font-size: 11px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 3px 8px; border-radius: 999px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .testo-nota { white-space: pre-wrap; }
+
+/* Import dalla banca */
+.piede-import { position: fixed; left: 0; right: 0; bottom: calc(72px + var(--safe-bottom)); background: linear-gradient(transparent, var(--bg) 18%); padding: 18px 20px 8px; display: flex; flex-direction: column; gap: 6px; z-index: 9; }
+.piede-import .btn:disabled { opacity: .5; }
+.velo { position: fixed; inset: 0; background: rgba(22,25,29,.35); z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+.foglio-basso { background: var(--surface); width: 100%; max-width: 560px; max-height: 88vh; overflow: auto; border-radius: 18px 18px 0 0; padding: 18px 20px calc(18px + var(--safe-bottom)); display: flex; flex-direction: column; gap: 12px; }

@@ -8,7 +8,7 @@ export type Riga = Valore[];
 
 export const COLONNE_MOVIMENTI = [
   'id', 'data', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'causale', 'descrizione', 'note',
-  'comune', 'quotaComune', 'statoComune', 'creatoIl', 'modificatoIl', 'eliminato',
+  'comune', 'quotaComune', 'statoComune', 'creatoIl', 'modificatoIl', 'eliminato', 'rifBanca', 'testoBanca',
   // di sola lettura
   'conto', 'contoDestinazione', 'macroCategoria', 'categoria',
 ] as const;
