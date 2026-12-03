@@ -19,7 +19,7 @@ export interface Pacchetto {
 }
 
 export interface Meta { conti?: string; categorie?: string; budget?: string; impostazioni?: string; previsioni?: string; ricorrenti?: string }
-export interface StatoDrive { foglioId?: string; link?: string; ultimaSync?: string; collegato?: boolean }
+export interface StatoDrive { foglioId?: string; link?: string; ultimaSync?: string; collegato?: boolean; condiviso?: boolean } // condiviso: foglio di un altro componente, scelto con la finestra di Google
 
 export interface Stato {
   pronto: boolean;

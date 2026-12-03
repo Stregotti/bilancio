@@ -109,11 +109,18 @@ async function esegui() {
   }
 }
 
+/** Collega su questo telefono la Famiglia condivisa da un altro componente e la scarica. */
+export async function collegaFamigliaCondivisa(foglioId: string, link?: string) {
+  await storeFamiglia.salvaDrive({ foglioId, link, collegato: true, condiviso: true });
+  await sincronizzaContabilita(storeFamiglia);
+}
+
 async function sincronizzaContabilita(st: Store) {
   const inizio = new Date().toISOString();
   {
     // 1. Il foglio della contabilità: quello noto, oppure lo cerco su Drive, oppure lo creo.
     let { foglioId, link } = st.get().drive;
+    if (!foglioId && st.get().drive.condiviso) throw new Error('Il foglio della Famiglia condiviso non è più collegato: scegli di nuovo il foglio in Altro → Famiglia');
     if (!foglioId) {
       const f = (await trovaFoglio(st.contabilita)) ?? (await creaFoglio(st.contabilita, TITOLI[st.contabilita]));
       foglioId = f.id; link = f.link;
@@ -127,6 +134,7 @@ async function sincronizzaContabilita(st: Store) {
       await assicuraSchede(foglioId);
       remoto = await leggiSchede(foglioId, nomi);
     } catch (e) {
+      if ((e as Error).message.includes('404') && st.get().drive.condiviso) throw new Error('Non riesco ad aprire il foglio della Famiglia: chiedi di condividerlo di nuovo con te');
       if ((e as Error).message.includes('404')) { await st.salvaDrive({ foglioId: undefined, link: undefined }); throw new Error('Il foglio su Drive non si trova più: riprova per crearne uno nuovo'); }
       throw e;
     }
@@ -253,6 +261,7 @@ export const ciSonoDatiEsempio = () => storePersonale.get().movimenti.some((m) =
 // Una volta al mese, alla prima sincronizzazione del mese: copia in Excel (layout e tutti i dati) del mese
 // appena chiuso nella cartella Bilancio/Export del Drive.
 async function exportMensile(st: Store) {
+  if (st.get().drive.condiviso) return; // la copia mensile della Famiglia la fa il telefono di chi ha creato il foglio
   const ora = new Date();
   const chiave = `${ora.getFullYear()}-${String(ora.getMonth() + 1).padStart(2, '0')}`;
   const memo = st.contabilita === 'personale' ? 'bilancio.exportMensile' : 'bilancio.exportMensile.famiglia';

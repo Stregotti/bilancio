@@ -1,5 +1,6 @@
 // Operazioni su Drive e Sheets: trovare o creare il foglio della contabilità, leggerlo, scriverlo.
-import { api } from './auth';
+import { api, tokenValido } from './auth';
+import { GOOGLE_API_KEY, GOOGLE_APP_ID } from './config';
 import { SCHEDE, type NomeScheda, type Riga, type Valore } from './schema';
 
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
@@ -131,4 +132,68 @@ export async function caricaSuDrive(nome: string, dati: Uint8Array, mime: string
     method: 'POST', body: corpo, headers: { 'Content-Type': `multipart/related; boundary=${confine}` },
   });
   return r.webViewLink;
+}
+
+// ---------- Famiglia condivisa ----------
+/** Condivide il foglio con un'altra persona (modifica), con l'email di avviso di Google. */
+export async function condividiFoglio(id: string, email: string, messaggio: string) {
+  await api(`${DRIVE}/${id}/permissions?sendNotificationEmail=true&emailMessage=${encodeURIComponent(messaggio)}`, {
+    method: 'POST',
+    body: JSON.stringify({ role: 'writer', type: 'user', emailAddress: email }),
+  });
+}
+
+/** Persone con cui il foglio è condiviso (escluso il proprietario). */
+export async function condivisoCon(id: string): Promise<{ email: string; nome: string }[]> {
+  const r = await api<{ permissions: { emailAddress?: string; displayName?: string; role: string }[] }>(`${DRIVE}/${id}/permissions?fields=permissions(emailAddress,displayName,role)`);
+  return (r.permissions ?? []).filter((p) => p.role !== 'owner' && p.emailAddress).map((p) => ({ email: p.emailAddress!, nome: p.displayName ?? '' }));
+}
+
+export const pickerDisponibile = () => GOOGLE_API_KEY.length > 0;
+
+let gapiPronto: Promise<void> | null = null;
+function caricaPicker(): Promise<void> {
+  if (!gapiPronto) {
+    gapiPronto = new Promise((resolve, reject) => {
+      const avvia = () => (window as any).gapi.load('picker', { callback: () => resolve(), onerror: () => reject(new Error('Impossibile caricare la scelta dei file')) });
+      if ((window as any).gapi) return avvia();
+      const s = document.createElement('script');
+      s.src = 'https://apis.google.com/js/api.js';
+      s.async = true;
+      s.onload = avvia;
+      s.onerror = () => { gapiPronto = null; reject(new Error('Impossibile caricare la scelta dei file (sei offline?)')); };
+      document.head.appendChild(s);
+    });
+  }
+  return gapiPronto;
+}
+
+/**
+ * Finestra di Google per scegliere un foglio condiviso: scegliendolo, l'app ottiene il permesso di usarlo
+ * (con il permesso minimo drive.file l'app non vede altro). Restituisce null se l'utente chiude la finestra.
+ */
+export async function scegliFoglioCondiviso(): Promise<InfoFoglio | null> {
+  if (!pickerDisponibile()) throw new Error('Manca la chiave della finestra di scelta dei file: vedi le istruzioni');
+  const token = tokenValido();
+  if (!token) throw new Error('Collega prima Google Drive');
+  await caricaPicker();
+  const g = (window as any).google.picker;
+  return new Promise((resolve) => {
+    const vista = new g.DocsView(g.ViewId.SPREADSHEETS).setOwnedByMe(false).setQuery('Bilancio');
+    const picker = new g.PickerBuilder()
+      .setOAuthToken(token)
+      .setDeveloperKey(GOOGLE_API_KEY)
+      .setAppId(GOOGLE_APP_ID)
+      .setLocale('it')
+      .setTitle('Scegli il foglio "Bilancio — Famiglia"')
+      .addView(vista)
+      .setCallback((d: any) => {
+        if (d.action === g.Action.PICKED) {
+          const f = d.docs?.[0];
+          resolve(f ? { id: f.id, nome: f.name, link: f.url } : null);
+        } else if (d.action === g.Action.CANCEL) resolve(null);
+      })
+      .build();
+    picker.setVisible(true);
+  });
 }

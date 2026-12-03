@@ -25,7 +25,7 @@ const options = {
   jsx: 'automatic',
   outfile: `${out}/assets/app.js`,
   nodePaths,
-  define: { 'process.env.NODE_ENV': serve ? '"development"' : '"production"', __DATA_BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')) },
+  define: { 'process.env.NODE_ENV': serve ? '"development"' : '"production"', __GOOGLE_API_KEY__: JSON.stringify(process.env.GOOGLE_API_KEY ?? ''), __DATA_BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace('T', ' ')) },
   logLevel: 'info',
 };
 
