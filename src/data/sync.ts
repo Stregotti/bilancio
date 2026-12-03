@@ -3,14 +3,14 @@
 // quando l'app torna in primo piano e qualche secondo dopo ogni modifica.
 import { useSyncExternalStore } from 'react';
 import { store, storeFamiglia, storePersonale, type Meta, type NomeContabilita, type Store } from './store';
-import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Previsione, Ricorrente } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Posizione, Previsione, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
 import { COLORI_CONTO } from './defaults';
 import { accedi, esci, googleConfigurato, tokenValido, TokenScaduto } from '../google/auth';
 import { aggiungiRighe, assicuraSchede, caricaSuDrive, creaFoglio, esisteExport, leggiSchede, riscriviScheda, scriviIntervalli, trovaFoglio } from '../google/foglio';
 import {
   SCHEDE, budgetARiga, categoriaValida, contoValido, impostazioniARighe, movimentoARiga, movimentoValido, oggettoARiga,
-  notaValida, previsioneValida, ricorrenteValida, righeAImpostazioni, righeAOggetti, rigaABudget, type NomeScheda, type Nomi, type Valore,
+  notaValida, posizioneValida, previsioneValida, ricorrenteValida, righeAImpostazioni, righeAOggetti, rigaABudget, type NomeScheda, type Nomi, type Valore,
 } from '../google/schema';
 import { confrontaRaccolta, unisciMovimenti } from './unione';
 
@@ -158,6 +158,11 @@ async function sincronizzaContabilita(st: Store) {
     const ricorrentiRemote = righeAOggetti(remoto.Ricorrenti).filter(ricorrenteValida).map((o) => ({ attiva: true, automatica: false, ...(o as unknown as Ricorrente) }));
     const noteRemote = righeAOggetti(remoto.Note).filter(notaValida).map((o) => ({ collegamento: 'nessuno', titolo: '', testo: '', ...(o as unknown as Nota) }) as Nota);
     const noteUnite = unisciNote(locale.note, noteRemote);
+    const patrRemoto = righeAOggetti(remoto.Patrimonio).filter(posizioneValida).map((o) => {
+      const v = o.valore === undefined || o.valore === '' ? undefined : Number(o.valore);
+      return { ...(o as unknown as Posizione), valore: v !== undefined && Number.isFinite(v) ? v : undefined };
+    });
+    const patrUnito = unisciNote(locale.patrimonio, patrRemoto);
     const { _meta: _x, ...impSenzaMeta } = impRemote as Record<string, unknown>;
 
     const vinc = {
@@ -193,6 +198,7 @@ async function sincronizzaContabilita(st: Store) {
     if (vinc.categorie === 'locale') await riscriviScheda(foglioId, 'Categorie', intestazioni('Categorie'), finale.categorie.map((c) => oggettoARiga(c as unknown as Record<string, unknown>, intestazioni('Categorie'))));
     if (vinc.budget === 'locale') await riscriviScheda(foglioId, 'Budget', intestazioni('Budget'), finale.budget.map((b) => budgetARiga(b, intestazioni('Budget'))));
     if (vinc.ricorrenti === 'locale') await riscriviScheda(foglioId, 'Ricorrenti', intestazioni('Ricorrenti'), finale.ricorrenti.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Ricorrenti'))));
+    if (!stesseNote(patrUnito, patrRemoto)) await riscriviScheda(foglioId, 'Patrimonio', intestazioni('Patrimonio'), patrUnito.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Patrimonio'))));
     if (!stesseNote(noteUnite, noteRemote)) await riscriviScheda(foglioId, 'Note', intestazioni('Note'), noteUnite.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Note'))));
     if (vinc.previsioni === 'locale') await riscriviScheda(foglioId, 'Previsioni', intestazioni('Previsioni'), finale.previsioni.map((x) => oggettoARiga(x as unknown as Record<string, unknown>, intestazioni('Previsioni'))));
     const metaCambiata = (Object.keys(metaFinale) as (keyof Meta)[]).some((k) => metaFinale[k] !== metaRemota[k]);
@@ -219,6 +225,7 @@ async function sincronizzaContabilita(st: Store) {
       ...(vinc.previsioni === 'remoto' ? { previsioni: finale.previsioni } : {}),
       ...(vinc.ricorrenti === 'remoto' ? { ricorrenti: finale.ricorrenti } : {}),
       ...(() => { const n = unisciNote(ora.note, noteUnite); return stesseNote(n, ora.note) ? {} : { note: n }; })(),
+      ...(() => { const n = unisciNote(ora.patrimonio, patrUnito); return stesseNote(n, ora.patrimonio) ? {} : { patrimonio: n }; })(),
       ...(vinc.impostazioni === 'remoto' ? { impostazioni: finale.impostazioni } : {}),
     }, metaFinale);
     await st.inviati(inviando);
@@ -265,12 +272,12 @@ async function exportMensile(st: Store) {
 }
 
 // Note: unione per id, vince la versione modificata più di recente.
-function unisciNote(a: Nota[], b: Nota[]): Nota[] {
-  const perId = new Map<string, Nota>();
+function unisciNote<T extends { id: string; creatoIl: string; modificatoIl: string }>(a: T[], b: T[]): T[] {
+  const perId = new Map<string, T>();
   [...a, ...b].forEach((n) => { const x = perId.get(n.id); if (!x || n.modificatoIl > x.modificatoIl) perId.set(n.id, n); });
   return [...perId.values()].sort((x, y) => x.creatoIl.localeCompare(y.creatoIl));
 }
-function stesseNote(a: Nota[], b: Nota[]): boolean {
+function stesseNote(a: { id: string; modificatoIl: string }[], b: { id: string; modificatoIl: string }[]): boolean {
   if (a.length !== b.length) return false;
   const v = new Map(b.map((n) => [n.id, n.modificatoIl]));
   return a.every((n) => v.get(n.id) === n.modificatoIl);

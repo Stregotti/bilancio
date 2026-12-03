@@ -134,7 +134,7 @@ export function Home() {
         </section>
 
         <section className="sezione">
-          <div className="sezione-titolo"><h2>Conti</h2><button type="button" className="link" onClick={() => vai('altro')}>Stato Patrimoniale</button></div>
+          <div className="sezione-titolo"><h2>Conti</h2><button type="button" className="link" onClick={() => vai('altro/patrimonio')}>Patrimonio</button></div>
           {conti.length === 0 ? (
             <div className="scheda vuoto">Nessun conto. <button type="button" className="link" onClick={() => vai('altro/conti')}>Aggiungi</button></div>
           ) : (

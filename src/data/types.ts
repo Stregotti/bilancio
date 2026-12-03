@@ -55,6 +55,7 @@ export interface Categoria {
   macro: string;
   nome: string;
   voceCashFlow?: string;
+  capitalizzata?: boolean; // es. acquisto casa: non è una spesa del Conto Economico ma va nel patrimonio
   attiva: boolean;
   ordine: number;
 }
@@ -108,6 +109,42 @@ export interface Nota {
   collegamento: CollegamentoNota;
   collegatoA?: string; // id di movimento / conto / categoria, oppure AAAA-MM per un mese
   fissata?: boolean;   // istruzioni e criteri: in cima all'elenco
+  creatoIl: string;
+  modificatoIl: string;
+  eliminato?: boolean;
+}
+
+// ---------- Patrimonio (fase 2) ----------
+export type ClassePatrimonio = 'investimenti' | 'startup' | 'previdenza' | 'immobiliare' | 'debito' | 'altro';
+export interface Valorizzazione { data: string; valore: number; capitale?: number }
+/** Mutuo o prestito a rate costanti (alla francese): il debito residuo si calcola dalla data. */
+export interface PianoRate { importo: number; tassoAnnuo: number; numeroRate: number; rata: number; primaRata: string /* AAAA-MM-GG */ }
+
+export interface Posizione {
+  id: string;
+  nome: string;
+  classe: ClassePatrimonio;
+  tipo?: string;          // es. Azioni, ETF, Obbligazioni, Gestione patrimoniale, Fondo pensione, Abitazione, Mutuo
+  emittente?: string;
+  isin?: string;
+  piattaforma?: string;   // es. banca o portale dove si trova
+  rischio?: string;
+  svincolabile?: boolean; // conta nella "disponibilità"
+  vincolataPer?: string;  // es. un figlio: esclusa dalle quote personali
+  statoStartup?: 'viva' | 'osservazione' | 'compromessa';
+  capitale?: number;      // versato netto (resta fisso tra una valorizzazione e l'altra)
+  valore?: number;        // ultima valorizzazione
+  dataValore?: string;
+  storico?: Valorizzazione[];
+  piano?: PianoRate;              // debiti: piano di ammortamento
+  collegataA?: string;            // debiti: id dell'immobile
+  categoriaRataId?: string;       // debiti: categoria delle rate (la quota capitale non è una spesa)
+  separaRateDal?: string;         // da questa data la rata si divide in capitale e interessi
+  rifImport?: string;             // nome usato nei file da importare (es. nome del portafoglio nel CSV)
+  chiusa?: boolean;
+  dataChiusura?: string;
+  note?: string;
+  ordine?: number;
   creatoIl: string;
   modificatoIl: string;
   eliminato?: boolean;

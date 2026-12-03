@@ -16,12 +16,13 @@ export const COLONNE_CONTI = [
   'id', 'nome', 'tipo', 'istituto', 'saldoIniziale', 'dataSaldoIniziale', 'ultime4', 'logoUrl', 'contoAddebitoId',
   'giornoChiusura', 'giornoAddebito', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'ordine', 'colore', 'membro',
 ] as const;
-export const COLONNE_CATEGORIE = ['id', 'tipo', 'macro', 'nome', 'voceCashFlow', 'attiva', 'ordine'] as const;
+export const COLONNE_CATEGORIE = ['id', 'tipo', 'macro', 'nome', 'voceCashFlow', 'attiva', 'ordine', 'capitalizzata'] as const;
 export const MESI_COLONNE = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 export const COLONNE_BUDGET = ['id', 'anno', 'livello', 'chiave', ...MESI_COLONNE] as const;
 export const COLONNE_IMPOSTAZIONI = ['chiave', 'valore'] as const;
 export const COLONNE_RICORRENTI = ['id', 'descrizione', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'causale', 'frequenza', 'inizio', 'fine', 'automatica', 'saltate', 'attiva'] as const;
 export const COLONNE_NOTE = ['id', 'titolo', 'testo', 'collegamento', 'collegatoA', 'fissata', 'creatoIl', 'modificatoIl', 'eliminato'] as const;
+export const COLONNE_PATRIMONIO = ['id', 'nome', 'classe', 'tipo', 'emittente', 'isin', 'piattaforma', 'rischio', 'svincolabile', 'vincolataPer', 'statoStartup', 'capitale', 'valore', 'dataValore', 'storico', 'piano', 'collegataA', 'categoriaRataId', 'separaRateDal', 'rifImport', 'chiusa', 'dataChiusura', 'note', 'ordine', 'creatoIl', 'modificatoIl', 'eliminato'] as const;
 export const COLONNE_PREVISIONI = ['id', 'periodo', 'voce', 'importo', 'data', 'nota', 'straordinaria'] as const;
 
 export const SCHEDE = {
@@ -33,12 +34,15 @@ export const SCHEDE = {
   Previsioni: COLONNE_PREVISIONI as readonly string[],
   Ricorrenti: COLONNE_RICORRENTI as readonly string[],
   Note: COLONNE_NOTE as readonly string[],
+  Patrimonio: COLONNE_PATRIMONIO as readonly string[],
 };
 export type NomeScheda = keyof typeof SCHEDE;
 
 const SOLA_LETTURA = new Set(['conto', 'contoDestinazione', 'macroCategoria', 'categoria']);
-const NUMERICI = new Set(['importo', 'quotaComune', 'saldoIniziale', 'giornoChiusura', 'giornoAddebito', 'ordine', 'anno', ...MESI_COLONNE]);
-const BOOLEANI = new Set(['fissata', 'automatica', 'straordinaria', 'comune', 'eliminato', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'attiva']);
+const JSON_COL = new Set(['storico', 'piano']);
+// Nota: 'valore' non è qui perché è anche la colonna (testo) delle Impostazioni: il Patrimonio lo converte a parte.
+const NUMERICI = new Set(['capitale', 'importo', 'quotaComune', 'saldoIniziale', 'giornoChiusura', 'giornoAddebito', 'ordine', 'anno', ...MESI_COLONNE]);
+const BOOLEANI = new Set(['svincolabile', 'chiusa', 'capitalizzata', 'fissata', 'automatica', 'straordinaria', 'comune', 'eliminato', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'attiva']);
 
 // ---------- Da riga del foglio a oggetto ----------
 function cella(v: unknown, col: string): unknown {
@@ -47,8 +51,9 @@ function cella(v: unknown, col: string): unknown {
     const n = typeof v === 'number' ? v : Number(String(v).replace(',', '.'));
     return Number.isFinite(n) ? n : undefined;
   }
+  if (JSON_COL.has(col)) { try { return JSON.parse(String(v)); } catch { return undefined; } }
   if (BOOLEANI.has(col)) return v === true || v === 'TRUE' || v === 'true' || v === 'VERO' || v === 1;
-  if (col === 'data' || col === 'dataSaldoIniziale' || col === 'inizio' || col === 'fine') return dataTesto(v);
+  if (col === 'data' || col === 'dataSaldoIniziale' || col === 'inizio' || col === 'fine' || col === 'dataValore' || col === 'dataChiusura' || col === 'separaRateDal') return dataTesto(v);
   if (col === 'periodo') return typeof v === 'number' ? dataTesto(v).slice(0, 7) : String(v).slice(0, 7);
   return String(v);
 }
@@ -84,6 +89,7 @@ export function oggettoARiga(o: Record<string, unknown>, intestazioni: readonly 
     const v = o[h];
     if (v === undefined || v === null) return '';
     if (typeof v === 'number' || typeof v === 'boolean') return v;
+    if (typeof v === 'object') return JSON.stringify(v);
     return String(v);
   });
 }
@@ -134,3 +140,6 @@ export const ricorrenteValida = (o: Record<string, unknown>): o is Ricorrente & 
 
 export const notaValida = (o: Record<string, unknown>): o is Nota & Record<string, unknown> =>
   typeof o.id === 'string' && typeof o.modificatoIl === 'string' && (typeof o.titolo === 'string' || typeof o.testo === 'string');
+
+export const posizioneValida = (o: Record<string, unknown>): o is import('../data/types').Posizione & Record<string, unknown> =>
+  typeof o.id === 'string' && typeof o.nome === 'string' && typeof o.classe === 'string' && typeof o.modificatoIl === 'string';

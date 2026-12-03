@@ -1,6 +1,7 @@
 // Calcoli: periodi contabili, saldi, Conto Economico, budget (specifiche, sezione 4).
 import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from './types';
 import { cifreNascoste, MASCHERA } from './privacy';
+import { divisioneRata } from './patrimonio';
 
 // ---------- Date ----------
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -98,6 +99,8 @@ export interface ContoEconomico {
   entrate: number;
   spese: number; // spese personali (quota personale, rettifiche incluse)
   contributiFamiglia: number;
+  capitaleRimborsato: number; // quota capitale delle rate dei mutui: riduce il debito, non è una spesa
+  investitoPatrimonio: number; // spese capitalizzate (es. acquisto casa): vanno nel patrimonio
   risparmio: number;
   perCategoria: Map<string, number>; // id categoria → importo (spese personali o entrate)
   perMacro: Map<string, number>; // macro di spesa → importo
@@ -107,14 +110,18 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
   const cat = new Map(categorie.map((c) => [c.id, c]));
   const perCategoria = new Map<string, number>();
   const perMacro = new Map<string, number>();
-  let entrate = 0, spese = 0, contributiFamiglia = 0;
+  let entrate = 0, spese = 0, contributiFamiglia = 0, capitaleRimborsato = 0, investitoPatrimonio = 0;
   for (const m of movimenti) {
     if (m.eliminato) continue;
     if (m.tipo === 'entrata') {
       entrate += m.importo;
       if (m.categoriaId) perCategoria.set(m.categoriaId, (perCategoria.get(m.categoriaId) ?? 0) + m.importo);
     } else if (m.tipo === 'spesa') {
-      const v = m.importo * quotaPersonale(m);
+      const c = m.categoriaId ? cat.get(m.categoriaId) : undefined;
+      if (c?.capitalizzata) { investitoPatrimonio += m.importo * quotaPersonale(m); continue; }
+      const rata = divisioneRata(m);
+      if (rata) capitaleRimborsato += rata.capitale * quotaPersonale(m);
+      const v = (rata ? rata.interessi : m.importo) * quotaPersonale(m);
       spese += v;
       // Quota comune lasciata alla Famiglia senza rimborso: conta come contributo.
       if (m.comune && m.statoComune === 'contributo') contributiFamiglia += m.importo * (m.quotaComune ?? 1);
@@ -127,7 +134,7 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
       contributiFamiglia += m.importo;
     }
   }
-  return { entrate, spese, contributiFamiglia, risparmio: entrate - spese - contributiFamiglia, perCategoria, perMacro };
+  return { entrate, spese, contributiFamiglia, capitaleRimborsato, investitoPatrimonio, risparmio: entrate - spese - contributiFamiglia, perCategoria, perMacro };
 }
 
 // ---------- Budget ----------

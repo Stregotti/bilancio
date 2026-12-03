@@ -4,6 +4,7 @@
 import type { Stato } from '../data/store';
 import type { Categoria, Movimento, Nota } from '../data/types';
 import { etichettaCollegamento } from '../data/note';
+import { residuo, valore } from '../data/patrimonio';
 import { budgetVoce, cashFlow, contoEconomico, euroVisibile, MESI, periodo, quotaPersonale, ultimoGiorno } from '../data/calc';
 import { colonna, creaXlsx, nuovoFoglio, rif, scrivi, serieData, type Foglio } from './xlsx';
 
@@ -286,5 +287,7 @@ export function tuttiIDati(s: Stato): Promise<Uint8Array> {
     tab('Previsioni', s.previsioni as never, ['periodo', 'voce', 'importo', 'straordinaria', 'data', 'nota']),
     tab('Ricorrenti', s.ricorrenti as never, ['descrizione', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'causale', 'frequenza', 'inizio', 'fine', 'automatica', 'attiva']),
     tabellaNote(s, s.note.filter((n) => !n.eliminato)),
+    tab('Patrimonio', s.patrimonio.filter((x) => !x.eliminato).map((x) => ({ ...x, valoreOggi: valore(x), residuoDebito: x.piano ? residuo(x.piano) : '' })) as never,
+      ['nome', 'classe', 'tipo', 'piattaforma', 'isin', 'capitale', 'valoreOggi', 'dataValore', 'statoStartup', 'vincolataPer', 'svincolabile', 'chiusa', 'residuoDebito', 'note']),
   ]);
 }

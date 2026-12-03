@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
-import { storePersonale, useContabilita, useStato } from './data/store';
+import { storeFamiglia, storePersonale, useContabilita, useStato } from './data/store';
+import { registraDebiti } from './data/patrimonio';
 import { allineaFamiglia } from './data/famiglia';
 import { Nav, Toast, useRotta } from './ui/comuni';
 import { Home } from './screens/Home';
@@ -72,6 +73,9 @@ function useAggiornamento() {
   return azione;
 }
 
+const aggiornaDebiti = () => registraDebiti([...storePersonale.get().patrimonio, ...storeFamiglia.get().patrimonio]);
+storePersonale.subscribe(aggiornaDebiti);
+storeFamiglia.subscribe(aggiornaDebiti);
 storePersonale.onSalvati = (ms) => { allineaFamiglia(ms).catch((e) => console.warn('Allineamento Famiglia non riuscito', e)); };
 avviaSincronizzazioneAutomatica();
 createRoot(document.getElementById('root')!).render(<App />);

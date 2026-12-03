@@ -66,7 +66,7 @@ export function categorieFamigliaDefault(membri: { id: string; nome: string }[] 
   const out: Categoria[] = [];
   let ordine = 0;
   for (const [macro, nomi] of Object.entries(SPESE_FAMIGLIA)) {
-    for (const nome of nomi) out.push({ id: `fs-${slug(nome)}`, tipo: 'spesa', macro, nome, voceCashFlow: CASHFLOW_FAMIGLIA[macro], attiva: true, ordine: ordine++ });
+    for (const nome of nomi) out.push({ id: `fs-${slug(nome)}`, tipo: 'spesa', macro, nome, voceCashFlow: CASHFLOW_FAMIGLIA[macro], attiva: true, ordine: ordine++, ...(macro === 'Acquisto casa' ? { capitalizzata: true } : {}) });
   }
   for (const m of membri) out.push({ id: idContributo(m.id), tipo: 'entrata', macro: 'Entrate', nome: `Contributo ${m.nome}`, voceCashFlow: 'Contributi', attiva: true, ordine: ordine++ });
   for (const nome of ENTRATE_FAMIGLIA) out.push({ id: `fe-${slug(nome)}`, tipo: 'entrata', macro: 'Entrate', nome, voceCashFlow: 'Altre entrate', attiva: true, ordine: ordine++ });

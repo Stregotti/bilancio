@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { contabilitaAttiva } from '../data/store';
 import { ImportaBanca } from './ImportaBanca';
 import { ImpostaFamiglia, RegolaConti } from './Famiglia';
+import { AggiornaValori, Patrimonio, SchedaPosizione } from './Patrimonio';
 import { ElencoNote, NoteCollegate, SchedaNota } from './Note';
 import { impostaDefaultNascosti, impostaNascoste, useDefaultNascosti } from '../data/privacy';
 import {
@@ -57,6 +58,9 @@ export function Altro({ sezione }: { sezione?: string }) {
   if (sezione === 'importa') return <ImportaBanca />;
   if (sezione === 'famiglia') return <ImpostaFamiglia />;
   if (sezione === 'regola') return <RegolaConti />;
+  if (sezione === 'patrimonio') return <Patrimonio />;
+  if (sezione === 'posizione') return <SchedaPosizione />;
+  if (sezione === 'valori') return <AggiornaValori />;
   return <StatoPatrimoniale />;
 }
 
@@ -73,6 +77,7 @@ function StatoPatrimoniale() {
   const copertura = new Map(useCopertura().map((c) => [c.conto.id, c]));
   const totale = attivi.reduce((t, c) => t + saldoConto(c, s.movimenti), 0) + credito;
   const menu: [string, string, string][] = [
+    ['Patrimonio', 'Investimenti, start-up, previdenza, case e mutui', 'altro/patrimonio'],
     ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
     ['Importa dalla banca', 'Movimenti da file Excel o CSV della banca', 'altro/importa'],
     ['Regola i conti', 'Spese comuni anticipate: rimborso o contributo', 'altro/regola'],

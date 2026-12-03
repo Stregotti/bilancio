@@ -79,6 +79,8 @@ function ContoEconomicoVista() {
         {riga('Entrate', `+${euro(ce.entrate)}`, { color: 'var(--ok)' })}
         {riga(famiglia ? 'Spese' : 'Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
         {!famiglia && riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
+        {ce.capitaleRimborsato > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between' }}><span>Quota capitale delle rate (riduce il debito, non è spesa)</span><span className="num">{euro(ce.capitaleRimborsato)}</span></div>}
+        {ce.investitoPatrimonio > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between' }}><span>Investito nel patrimonio (es. acquisto casa)</span><span className="num">{euro(ce.investitoPatrimonio)}</span></div>}
         {riga(`${famiglia ? "Avanzo" : "Risparmio netto"}${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
       </section>
 
