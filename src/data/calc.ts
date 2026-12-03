@@ -323,3 +323,42 @@ export function andamentoCassa(p: Periodo, conti: Conto[], movimenti: Movimento[
   const minimo = conSaldo.reduce<EventoCassa | null>((m, e) => (!m || e.saldo < m.saldo ? e : m), null);
   return { iniziale, eventi: conSaldo, minimo };
 }
+
+// ---------- Run rate (media mensile degli ultimi 12 mesi chiusi) ----------
+export interface RunRate {
+  mesi: number;                       // periodi chiusi con dati (al massimo 12)
+  perCategoria: Map<string, number>;  // media mensile per sottocategoria di spesa
+  perMacro: Map<string, number>;      // media mensile per macro-categoria di spesa
+  perVoce: Map<string, number>;       // media mensile per voce di Cash Flow in uscita
+  spese: number;                      // media mensile delle spese totali
+}
+
+/** Media mensile degli ultimi 12 periodi chiusi (escluso quello in corso). Con meno storia, media sui periodi disponibili. */
+export function runRate(movimenti: Movimento[], categorie: Categoria[], conti: Conto[], oggiIso: string, giornoInizio: number): RunRate {
+  const vivi = movimenti.filter((m) => !m.eliminato);
+  const primo = vivi.reduce((min, m) => (m.data < min ? m.data : min), '9999');
+  const corrente = periodoDi(oggiIso, giornoInizio);
+  const periodi = Array.from({ length: 12 }, (_, k) => spostaPeriodo(corrente, -(k + 1), giornoInizio)).filter((p) => p.fine > primo);
+  const r: RunRate = { mesi: periodi.length, perCategoria: new Map(), perMacro: new Map(), perVoce: new Map(), spese: 0 };
+  if (!periodi.length) return r;
+  const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
+  const macroDi = new Map(categorie.map((c) => [c.id, c.macro]));
+  for (const p of periodi) {
+    const ce = contoEconomico(nelPeriodo(vivi, p), categorie);
+    r.spese += ce.spese;
+    ce.perCategoria.forEach((v, id) => {
+      const c = categorie.find((x) => x.id === id);
+      if (c?.tipo !== 'spesa') return;
+      add(r.perCategoria, id, v);
+      add(r.perMacro, macroDi.get(id) ?? '', v);
+    });
+    cashFlow(p, vivi, categorie, conti, [], oggiIso).uscite.forEach((u) => add(r.perVoce, u.voce, u.consuntivo));
+  }
+  const n = periodi.length;
+  for (const m of [r.perCategoria, r.perMacro, r.perVoce]) m.forEach((v, k) => m.set(k, Math.round((v / n) * 100) / 100));
+  r.spese = Math.round((r.spese / n) * 100) / 100;
+  return r;
+}
+
+/** Importo proposto per il budget: media arrotondata per eccesso a 5 € (sotto i 100 €) o a 10 €. */
+export const arrotondaProposta = (v: number) => (v <= 0 ? 0 : v < 100 ? Math.ceil(v / 5) * 5 : Math.ceil(v / 10) * 10);

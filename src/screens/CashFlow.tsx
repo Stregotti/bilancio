@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { cifra } from '../data/privacy';
 import { nuovoId, store, useStato } from '../data/store';
-import { andamentoCassa, cashFlow, chiavePeriodo, dataBreve, euro, oggi, periodoDi, spostaPeriodo, type RigaCashFlow } from '../data/calc';
+import { andamentoCassa, arrotondaProposta, cashFlow, chiavePeriodo, dataBreve, euro, oggi, periodoDi, runRate, spostaPeriodo, type RigaCashFlow } from '../data/calc';
 import type { Previsione } from '../data/types';
 import { Icona, toast } from '../ui/comuni';
 
@@ -17,6 +17,19 @@ export function CashFlowVista() {
   const andamento = useMemo(() => andamentoCassa(p, s.conti, s.movimenti, s.previsioni, oggiIso, s.categorie, g), [s.conti, s.movimenti, s.previsioni, s.categorie, p.inizio, g]);
   const chiave = chiavePeriodo(p);
   const futuro = p.inizio > oggiIso;
+  const rr = useMemo(() => runRate(s.movimenti, s.categorie, s.conti, oggiIso, g), [s.movimenti, s.categorie, s.conti, g]);
+
+  // Uscite: importo base = media degli ultimi 12 mesi (arrotondata). Entrate e straordinarie restano.
+  async function daRunRate() {
+    if (!rr.mesi) return toast('Servono almeno un mese chiuso di movimenti');
+    const voci = cf.uscite.map((r) => ({ r, v: arrotondaProposta(rr.perVoce.get(r.voce) ?? 0) })).filter((x) => x.v > 0 || x.r.base);
+    if (!voci.length) return toast('Nessuna spesa negli ultimi 12 mesi');
+    if (!confirm(`Impostare le uscite previste di questo periodo alla media degli ultimi ${rr.mesi} mesi? Entrate e partite straordinarie restano.`)) return;
+    await store.salvaPrevisioni(voci.map(({ r, v }) => ({
+      id: `${chiave}|${r.voce}`, periodo: chiave, voce: r.voce, importo: v, nota: `media ${rr.mesi} mesi`, ...(r.base?.data ? { data: r.base.data } : {}),
+    })));
+    toast('Uscite previste aggiornate');
+  }
 
   // Copia solo gli importi base: le partite straordinarie riguardano un solo periodo.
   async function copiaDa(tipo: 'previsto' | 'consuntivo') {
@@ -63,7 +76,7 @@ export function CashFlowVista() {
                   {r.previsto && !futuro ? cifra(`${d >= 0 ? '+' : '−'}${Math.round(Math.abs(d)).toLocaleString('it-IT')}`) : ''}
                 </span>
               </button>
-              {aperta === r.voce && <EditorPrevisione chiave={chiave} voce={r.voce} base={r.base} straordinarie={r.straordinarie} chiudi={() => setAperta(null)} />}
+              {aperta === r.voce && <EditorPrevisione chiave={chiave} voce={r.voce} base={r.base} straordinarie={r.straordinarie} media={entrata ? undefined : rr.mesi ? { v: rr.perVoce.get(r.voce) ?? 0, mesi: rr.mesi } : undefined} chiudi={() => setAperta(null)} />}
             </div>
           );
         })}
@@ -143,6 +156,7 @@ export function CashFlowVista() {
       <div className="due">
         <button type="button" className="btn bordo" onClick={() => copiaDa('previsto')}>Copia previsto del periodo prima</button>
         <button type="button" className="btn bordo" onClick={() => copiaDa('consuntivo')}>Previsto = effettivo del periodo prima</button>
+        <button type="button" className="btn bordo" style={{ gridColumn: "1 / -1" }} onClick={daRunRate}>Uscite previste = media 12 mesi</button>
       </div>
     </>
   );
@@ -155,7 +169,7 @@ function vociLibere(s: ReturnType<typeof useStato>, presentiE: string[], present
   return { entrate: e, uscite: u };
 }
 
-function EditorPrevisione({ chiave, voce, base, straordinarie = [], chiudi }: { chiave: string; voce: string; base?: Previsione; straordinarie?: Previsione[]; chiudi: () => void }) {
+function EditorPrevisione({ chiave, voce, base, straordinarie = [], media, chiudi }: { chiave: string; voce: string; base?: Previsione; straordinarie?: Previsione[]; media?: { v: number; mesi: number }; chiudi: () => void }) {
   const fmt = (n?: number) => (n ? String(n).replace('.', ',') : '');
   const num = (t: string) => Math.round((Number(t.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
   const [importo, setImporto] = useState(fmt(base?.importo));
@@ -186,6 +200,12 @@ function EditorPrevisione({ chiave, voce, base, straordinarie = [], chiudi }: { 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 0 12px' }}>
+      {media && media.v > 0 && (
+        <div className="small" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span className="muted">Media ultimi {media.mesi} mesi: <b className="num" style={{ color: 'var(--ink)' }}>{euro(media.v)}</b></span>
+          <button type="button" className="link" style={{ minHeight: 44 }} onClick={() => { setImporto(String(arrotondaProposta(media.v))); setNota(`media ${media.mesi} mesi`); }}>Usa la media</button>
+        </div>
+      )}
       <div className="small muted" style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }}>Importo base del mese</div>
       <div className="due">
         <label className="campo">Importo (€)<input inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} /></label>

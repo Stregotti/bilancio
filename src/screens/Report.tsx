@@ -10,6 +10,7 @@ import { useContabilita } from '../data/store';
 import { CashFlowVista } from './CashFlow';
 import { StoricoVista } from './Storico';
 import { ComposizionePatrimonio } from './Patrimonio';
+import { RunRateVista } from './RunRate';
 
 type Vista = 'mese' | 'ytd' | 'anno';
 
@@ -35,7 +36,7 @@ export function BudgetCashFlow({ cashFlow = false }: { cashFlow?: boolean }) {
         </div>
       </TestataChiara>
       <main className="pagina">
-        {scheda === 'budget' ? <ContoEconomicoVista parte="budget" /> : <CashFlowVista />}
+        {scheda === 'budget' ? <><ContoEconomicoVista parte="budget" /><RunRateVista /></> : <CashFlowVista />}
       </main>
     </>
   );
