@@ -23,6 +23,9 @@ const P: Record<string, ReactNode> = {
   piu: <path d="M12 5v14M5 12h14" />,
   report: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   altro: <><circle cx="5" cy="12" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></>,
+  bilancio: <path d="M4 4v16h16M8 14l4-4 3 3 5-6" />,
+  budget: <><circle cx="12" cy="12" r="9" /><path d="M12 3v9l6 4" /></>,
+  patrimonio: <path d="M3 21h18M5 21V10l7-5 7 5v11M9 21v-6h6v6" />,
   sx: <path d="M15 6l-6 6 6 6" />,
   dx: <path d="M9 6l6 6-6 6" />,
   giu: <path d="M6 9l6 6 6-6" />,
@@ -48,22 +51,38 @@ export function Icona({ nome, size = 22, spessore = 2 }: { nome: keyof typeof P 
 }
 
 // ---------- Barra di navigazione ----------
-export function Nav({ attiva }: { attiva: string }) {
+export function Nav({ attiva, senzaPiu = false }: { attiva: string; senzaPiu?: boolean }) {
+  const famiglia = useContabilita() === 'famiglia';
   const voce = (id: string, etichetta: string, icona: string) => (
     <button type="button" onClick={() => vai(id)} aria-current={attiva === id ? 'page' : undefined}>
       <Icona nome={icona} />{etichetta}
     </button>
   );
   return (
-    <nav className="nav" aria-label="Navigazione principale">
-      {voce('home', 'Home', 'home')}
-      {voce('movimenti', 'Movimenti', 'lista')}
-      <button type="button" className="piu" aria-label="Nuovo movimento" onClick={() => vai('nuovo')}>
-        <Icona nome="piu" size={26} spessore={2.6} />
-      </button>
-      {voce('report', 'Report', 'report')}
-      {voce('altro', 'Altro', 'altro')}
-    </nav>
+    <>
+      {!senzaPiu && (
+        <button type="button" className={`piu-fisso${famiglia ? ' famiglia' : ''}`} aria-label="Nuovo movimento" onClick={() => vai('nuovo')}>
+          <Icona nome="piu" size={28} spessore={2.6} />
+        </button>
+      )}
+      <nav className={`nav${famiglia ? ' famiglia' : ''}`} aria-label="Navigazione principale">
+        {voce('home', 'Home', 'home')}
+        {voce('movimenti', 'Movimenti', 'lista')}
+        {voce('bilancio', 'Bilancio', 'bilancio')}
+        {voce('budget', 'Budget', 'budget')}
+        {voce('patrimonio', 'Patrimonio', 'patrimonio')}
+      </nav>
+    </>
+  );
+}
+
+/** Report (grafici) e Altro: sempre in alto a destra. */
+export function AzioniTestata() {
+  return (
+    <div className="azioni-testata">
+      <button type="button" className="icona-btn" aria-label="Report" title="Report" onClick={() => vai('report')}><Icona nome="report" /></button>
+      <button type="button" className="icona-btn" aria-label="Altro" title="Altro" onClick={() => vai('altro')}><Icona nome="altro" /></button>
+    </div>
   );
 }
 
@@ -103,7 +122,7 @@ export function EtichettaContabilita() {
 export function TestataChiara({ titolo, children }: { titolo: string; children?: ReactNode }) {
   return (
     <header className="testata-chiara">
-      <div className="testata-riga"><h1>{titolo}</h1><EtichettaContabilita /></div>
+      <div className="testata-riga"><h1 style={titolo.length > 14 ? { fontSize: 20, lineHeight: 1.1 } : undefined}>{titolo}</h1><EtichettaContabilita /><AzioniTestata /></div>
       {children}
     </header>
   );

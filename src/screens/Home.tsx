@@ -7,7 +7,7 @@ import {
   budgetVoce, contoEconomico, creditoFamiglia, euro, euroSegno, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi,
   periodoDi, saldoConto, spostaPeriodo, statoBudget, MESI_BREVI, daIso,
 } from '../data/calc';
-import { BarraBudget, Icona, classeStato, vai } from '../ui/comuni';
+import { AzioniTestata, BarraBudget, Icona, classeStato, vai } from '../ui/comuni';
 import { StatoSync } from './Drive';
 import { alternaCifre, useCifreNascoste } from '../data/privacy';
 import { AvvisoCopertura, useCopertura } from './Copertura';
@@ -52,23 +52,31 @@ export function Home() {
       <header className={`testata${famiglia ? ' famiglia' : ''}`}>
         <div className="testata-riga">
           <SceltaContabilita />
-          <div className="periodo">
-            <button type="button" className="icona-btn" aria-label="Periodo precedente" onClick={() => setDelta(delta - 1)}><Icona nome="sx" size={18} /></button>
-            <div className="testo"><b>{p.etichetta}</b><span>{p.intervallo}</span></div>
-            <button type="button" className="icona-btn" aria-label="Periodo successivo" onClick={() => setDelta(delta + 1)}><Icona nome="dx" size={18} /></button>
-          </div>
-        </div>
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div className="small" style={{ opacity: 0.9, fontSize: 13 }}>{famiglia ? 'Avanzo del mese (entrate − spese)' : 'Risparmio del mese (utile netto)'}</div>
-            <button type="button" className="icona-btn occhio-btn" aria-label={nascoste ? 'Mostra le cifre' : 'Nascondi le cifre'} onClick={alternaCifre}>
+          <div style={{ display: 'flex', marginRight: -10 }}>
+            <button type="button" className="icona-btn" aria-label={nascoste ? 'Mostra le cifre' : 'Nascondi le cifre'} onClick={alternaCifre}>
               <Icona nome={nascoste ? 'occhioChiuso' : 'occhio'} size={22} />
             </button>
+            <AzioniTestata />
           </div>
-          <div className="grande num">{euro(ce.risparmio)}</div>
-          <div style={{ fontSize: 13, opacity: 0.9 }}>
-            {famiglia ? `Entrate ${euro(ce.entrate)} · spese ${euro(ce.spese)}` : tasso !== null ? `${tasso}% delle entrate · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%` : 'Stipendio non ancora arrivato nel periodo'}
-          </div>
+        </div>
+        <div className="periodo" style={{ marginLeft: -12, marginTop: -6 }}>
+          <button type="button" className="icona-btn" aria-label="Periodo precedente" onClick={() => setDelta(delta - 1)}><Icona nome="sx" size={18} /></button>
+          <div className="testo"><b>{p.etichetta}</b><span>{p.intervallo}</span></div>
+          <button type="button" className="icona-btn" aria-label="Periodo successivo" onClick={() => setDelta(delta + 1)}><Icona nome="dx" size={18} /></button>
+        </div>
+        <div>
+          <div style={{ opacity: 0.9, fontSize: 13 }}>{famiglia ? 'Spese del mese' : 'Spese personali del mese'}</div>
+          <div className="grande num">{euro(ce.spese)}</div>
+          {budgetTotale > 0 ? (
+            <>
+              <div style={{ height: 8, background: 'rgba(255,255,255,.25)', borderRadius: 4, margin: '8px 0 6px' }}>
+                <div style={{ width: `${Math.min(100, (ce.spese / budgetTotale) * 100)}%`, height: 8, background: ce.spese > budgetTotale ? '#F2994A' : '#fff', borderRadius: 4 }} />
+              </div>
+              <div className="num" style={{ fontSize: 13, opacity: 0.9 }}>
+                {Math.round((ce.spese / budgetTotale) * 100)}% del budget di {euro(budgetTotale)} · {budgetTotale - ce.spese >= 0 ? `restano ${euro(budgetTotale - ce.spese)}` : `sforato di ${euro(ce.spese - budgetTotale)}`}
+              </div>
+            </>
+          ) : <div style={{ fontSize: 13, opacity: 0.9 }}>Nessun budget per il mese</div>}
         </div>
         <div className="tessere">
           <div className="tessera">
@@ -77,16 +85,9 @@ export function Home() {
             {ce.contributiFamiglia > 0 && <div className="small" style={{ opacity: 0.85 }}>contributi Famiglia {euro(ce.contributiFamiglia)}</div>}
           </div>
           <div className="tessera">
-            <div className="small" style={{ opacity: 0.9 }}>{famiglia ? 'Spese' : 'Spese personali'}</div>
-            <div className="v num">{euro(ce.spese)}</div>
-            {budgetTotale > 0 && (
-              <>
-                <div style={{ height: 6, background: 'rgba(255,255,255,.25)', borderRadius: 3, margin: '6px 0 4px' }}>
-                  <div style={{ width: `${Math.min(100, (ce.spese / budgetTotale) * 100)}%`, height: 6, background: '#F2C94C', borderRadius: 3 }} />
-                </div>
-                <div className="small" style={{ opacity: 0.85 }}>{Math.round((ce.spese / budgetTotale) * 100)}% di {euro(budgetTotale)} budget</div>
-              </>
-            )}
+            <div className="small" style={{ opacity: 0.9 }}>{famiglia ? 'Avanzo' : 'Risparmio'}</div>
+            <div className="v num">{euro(ce.risparmio)}</div>
+            <div className="small" style={{ opacity: 0.85 }}>{tasso !== null ? `${tasso}% delle entrate${famiglia ? '' : ` · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%`}` : 'stipendio non ancora arrivato'}</div>
           </div>
         </div>
       </header>
@@ -110,7 +111,7 @@ export function Home() {
         )}
 
         <section className="sezione">
-          <div className="sezione-titolo"><h2>Budget per macro-categoria</h2><button type="button" className="link" onClick={() => vai('report')}>Dettaglio</button></div>
+          <div className="sezione-titolo"><h2>Budget per macro-categoria</h2><button type="button" className="link" onClick={() => vai('budget')}>Dettaglio</button></div>
           <div className="scheda" style={{ padding: '4px 14px' }}>
             {righeBudget.length === 0 && <div className="vuoto">Nessuna spesa e nessun budget nel periodo.</div>}
             {righeBudget.map((r) => {
@@ -134,7 +135,7 @@ export function Home() {
         </section>
 
         <section className="sezione">
-          <div className="sezione-titolo"><h2>Conti</h2><button type="button" className="link" onClick={() => vai('altro/patrimonio')}>Patrimonio</button></div>
+          <div className="sezione-titolo"><h2>Conti</h2><button type="button" className="link" onClick={() => vai('patrimonio?conti=1')}>Dettaglio</button></div>
           {conti.length === 0 ? (
             <div className="scheda vuoto">Nessun conto. <button type="button" className="link" onClick={() => vai('altro/conti')}>Aggiungi</button></div>
           ) : (

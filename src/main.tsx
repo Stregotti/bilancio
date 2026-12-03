@@ -8,7 +8,8 @@ import { Nav, Toast, useRotta } from './ui/comuni';
 import { Home } from './screens/Home';
 import { Inserimento } from './screens/Inserimento';
 import { Movimenti } from './screens/Movimenti';
-import { Report } from './screens/Report';
+import { Bilancio, BudgetCashFlow, Report } from './screens/Report';
+import { Patrimonio } from './screens/Patrimonio';
 import { Altro } from './screens/Altro';
 import { avviaSincronizzazioneAutomatica } from './data/sync';
 import { generaAutomatiche } from './data/scadenze';
@@ -43,10 +44,13 @@ function App() {
         </div>
       )}
       {sezione === 'movimenti' ? <Movimenti soloComuni={parametri.get('comuni') === '1'} />
-        : sezione === 'report' ? <Report key={parametri.get('cf') ?? ''} cashFlow={parametri.get('cf') === '1'} />
+        : sezione === 'bilancio' ? <Bilancio />
+        : sezione === 'budget' ? <BudgetCashFlow key={parametri.get('cf') ?? ''} cashFlow={parametri.get('cf') === '1'} />
+        : sezione === 'patrimonio' ? <Patrimonio key={parametri.get('conti') ?? ''} conti={parametri.get('conti') === '1'} />
+        : sezione === 'report' ? <Report />
         : sezione === 'altro' ? <Altro sezione={sotto} />
         : <Home />}
-      <Nav attiva={sezione || 'home'} />
+      <Nav attiva={sezione || 'home'} senzaPiu={sezione === 'altro' && sotto === 'importa'} />
       <Toast />
     </div>
   );

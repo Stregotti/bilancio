@@ -6,7 +6,8 @@ import { contoEconomico, euro, euroVisibile, MESI_BREVI, nelPeriodo, saldoConto 
 import {
   andamento, attive, COLORI_CLASSI, NOMI_CLASSI, oggiIso, piano as pianoRate, ratePagate, residuo, riepilogo, valore, valorePrudente, type ClasseRiepilogo,
 } from '../data/patrimonio';
-import { Icona, toast, useRotta, vai } from '../ui/comuni';
+import { Icona, TestataChiara, toast, useRotta, vai } from '../ui/comuni';
+import { StatoConti } from './Altro';
 import { leggiTabella } from '../importa/leggiFile';
 import { abbinaTitoli, conValore, riconosciValori, type FileValori, type Proposta } from '../importa/valori';
 import { cifreNascoste } from '../data/privacy';
@@ -57,8 +58,53 @@ function Torta({ parti }: { parti: { k: ClasseRiepilogo; v: number }[] }) {
   );
 }
 
-// ---------- Schermata principale ----------
-export function Patrimonio() {
+/** Torta del patrimonio per classe con il netto: nella pagina Patrimonio e nel Report. */
+export function ComposizionePatrimonio() {
+  const s = useStato();
+  const contab = useContabilita();
+  const fam = useStatoDi('famiglia');
+  const membri = fam.impostazioni.membri?.length ?? 0;
+  const r = useMemo(() => riepilogo(s, contab === 'personale' && membri ? { famiglia: fam, quotaFamiglia: 1 / membri } : {}),
+    [s.conti, s.movimenti, s.patrimonio, fam.conti, fam.movimenti, fam.patrimonio, contab]);
+  const parti = (Object.keys(r.perClasse) as ClasseRiepilogo[]).map((k) => ({ k, v: r.perClasse[k] })).filter((p) => Math.abs(p.v) > 0.5);
+  const totPos = parti.filter((p) => p.v > 0).reduce((t, p) => t + p.v, 0) || 1;
+  return (
+    <section className="scheda pad" style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+      <Torta parti={parti} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="small muted">Patrimonio netto{contab === 'famiglia' ? ' della Famiglia' : ''}</div>
+        <div className="num" style={{ fontSize: 26, fontWeight: 700 }}>{euro(r.netto)}</div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 6 }}>
+          {parti.map((p) => (
+            <div key={p.k} className="small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 3, background: COLORI_CLASSI[p.k], flex: '0 0 auto' }} />
+              <span style={{ flex: 1 }}>{NOMI_CLASSI[p.k]}</span>
+              <span className="num">{p.v > 0 && !cifreNascoste() ? `${Math.round((p.v / totPos) * 100)}%` : euro(p.v)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ---------- Schermata principale: Patrimonio e Conti ----------
+export function Patrimonio({ conti = false }: { conti?: boolean }) {
+  const [scheda, setScheda] = useState<'patrimonio' | 'conti'>(conti ? 'conti' : 'patrimonio');
+  return (
+    <>
+      <TestataChiara titolo="Patrimonio">
+        <div className="schede" role="tablist">
+          <button type="button" role="tab" aria-selected={scheda === 'patrimonio'} onClick={() => setScheda('patrimonio')}>Patrimonio</button>
+          <button type="button" role="tab" aria-selected={scheda === 'conti'} onClick={() => setScheda('conti')}>Conti</button>
+        </div>
+      </TestataChiara>
+      {scheda === 'patrimonio' ? <VistaPatrimonio vaiConti={() => setScheda('conti')} /> : <main className="pagina"><StatoConti /></main>}
+    </>
+  );
+}
+
+function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
   const s = useStato();
   const contab = useContabilita();
   const fam = useStatoDi('famiglia');
@@ -70,8 +116,6 @@ export function Patrimonio() {
   const mesi = (v: number) => (mensile > 0 ? `${(v / mensile).toFixed(1).replace('.', ',')} mesi di spese` : '');
   const pos = attive(s.patrimonio);
   const vecchie = pos.filter((p) => p.classe !== 'debito' && giorniDa(p.dataValore) > 92);
-  const parti = (Object.keys(r.perClasse) as ClasseRiepilogo[]).map((k) => ({ k, v: r.perClasse[k] })).filter((p) => Math.abs(p.v) > 0.5);
-  const totPos = parti.filter((p) => p.v > 0).reduce((t, p) => t + p.v, 0) || 1;
   const gruppi: { titolo: string; classi: ClassePatrimonio[] }[] = [
     { titolo: 'Investimenti', classi: ['investimenti'] }, { titolo: 'Start-up', classi: ['startup'] },
     { titolo: 'Previdenza', classi: ['previdenza'] }, { titolo: 'Immobiliare', classi: ['immobiliare', 'debito'] }, { titolo: 'Altro', classi: ['altro'] },
@@ -80,24 +124,8 @@ export function Patrimonio() {
 
   return (
     <>
-      <Testata titolo="Patrimonio" indietro={() => (history.length > 1 ? history.back() : vai('home'))} />
       <main className="pagina">
-        <section className="scheda pad" style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-          <Torta parti={parti} />
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="small muted">Patrimonio netto{contab === 'famiglia' ? ' della Famiglia' : ''}</div>
-            <div className="num" style={{ fontSize: 26, fontWeight: 700 }}>{euro(r.netto)}</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 6 }}>
-              {parti.map((p) => (
-                <div key={p.k} className="small" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ width: 10, height: 10, borderRadius: 3, background: COLORI_CLASSI[p.k], flex: '0 0 auto' }} />
-                  <span style={{ flex: 1 }}>{NOMI_CLASSI[p.k]}</span>
-                  <span className="num">{p.v > 0 && !cifreNascoste() ? `${Math.round((p.v / totPos) * 100)}%` : euro(p.v)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
+        <ComposizionePatrimonio />
 
         <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <b style={{ fontSize: 14 }}>Quanto puoi usare</b>
@@ -119,7 +147,7 @@ export function Patrimonio() {
         </div>
 
         <section className="sezione" style={{ gap: 6 }}>
-          <div className="sezione-titolo"><h2>Liquidità e conti</h2><button type="button" className="link" onClick={() => vai('altro')}>Stato Patrimoniale</button></div>
+          <div className="sezione-titolo"><h2>Liquidità e conti</h2><button type="button" className="link" onClick={vaiConti}>Dettaglio conti</button></div>
           <div className="scheda">
             {s.conti.filter((c) => c.attivo && c.nelPatrimonio).map((c) => (
               <div key={c.id} className="riga"><div className="corpo"><div className="titolo">{c.nome}</div><div className="sotto">{c.tipo === 'deposito' ? 'Conto deposito' : c.membro ? 'Debito verso il componente' : c.tipo === 'carta' ? 'Carta' : 'Liquidità'}</div></div><div className="importo num">{euro(saldoConto(c, s.movimenti))}</div></div>
@@ -187,7 +215,7 @@ export function SchedaPosizione() {
   const num = (t: string) => (t.trim() === '' ? undefined : Number(t.replace(/\./g, '').replace(',', '.')));
   const piano = p.piano ?? { importo: 0, tassoAnnuo: 0, numeroRate: 0, rata: 0, primaRata: oggiIso() };
   const setPiano = (x: Partial<PianoRate>) => set({ piano: { ...piano, ...x } });
-  const indietro = () => (history.length > 1 ? history.back() : vai('altro/patrimonio'));
+  const indietro = () => (history.length > 1 ? history.back() : vai('patrimonio'));
 
   async function salva() {
     if (!p.nome?.trim()) return toast('Dai un nome alla posizione');
@@ -335,12 +363,12 @@ export function AggiornaValori() {
       await store.salvaPosizioni([...agg, ...nuove, ...chiuse]);
     }
     toast('Valori aggiornati');
-    vai('altro/patrimonio');
+    vai('patrimonio');
   }
 
   return (
     <>
-      <Testata titolo="Aggiorna da file" indietro={() => vai('altro/patrimonio')} />
+      <Testata titolo="Aggiorna da file" indietro={() => vai('patrimonio')} />
       <main className="pagina">
         {!file ? (
           <>

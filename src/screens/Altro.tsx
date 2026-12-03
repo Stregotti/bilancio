@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { contabilitaAttiva } from '../data/store';
 import { ImportaBanca } from './ImportaBanca';
 import { ImpostaFamiglia, RegolaConti } from './Famiglia';
-import { AggiornaValori, Patrimonio, SchedaPosizione } from './Patrimonio';
+import { AggiornaValori, SchedaPosizione } from './Patrimonio';
 import { ElencoNote, NoteCollegate, SchedaNota } from './Note';
 import { impostaDefaultNascosti, impostaNascoste, useDefaultNascosti } from '../data/privacy';
 import {
@@ -58,13 +58,13 @@ export function Altro({ sezione }: { sezione?: string }) {
   if (sezione === 'importa') return <ImportaBanca />;
   if (sezione === 'famiglia') return <ImpostaFamiglia />;
   if (sezione === 'regola') return <RegolaConti />;
-  if (sezione === 'patrimonio') return <Patrimonio />;
   if (sezione === 'posizione') return <SchedaPosizione />;
   if (sezione === 'valori') return <AggiornaValori />;
-  return <StatoPatrimoniale />;
+  return <MenuAltro />;
 }
 
-function StatoPatrimoniale() {
+/** Saldi dei conti (tocca un conto per allinearne il saldo): scheda «Conti» del Patrimonio. */
+export function StatoConti() {
   const s = useStato();
   const [allinea, setAllinea] = useState<string | null>(null);
   const attivi = s.conti.filter((c) => c.attivo && c.nelPatrimonio);
@@ -76,28 +76,13 @@ function StatoPatrimoniale() {
   const credito = creditoFamiglia(s.movimenti);
   const copertura = new Map(useCopertura().map((c) => [c.conto.id, c]));
   const totale = attivi.reduce((t, c) => t + saldoConto(c, s.movimenti), 0) + credito;
-  const menu: [string, string, string][] = [
-    ['Patrimonio', 'Investimenti, start-up, previdenza, case e mutui', 'altro/patrimonio'],
-    ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
-    ['Importa dalla banca', 'Movimenti da file Excel o CSV della banca', 'altro/importa'],
-    ['Regola i conti', 'Spese comuni anticipate: rimborso o contributo', 'altro/regola'],
-    ['Famiglia', s.impostazioni.membri?.length ? `Componenti: ${s.impostazioni.membri.map((m) => m.nome).join(' e ')}` : 'Imposta la contabilità di Famiglia', 'altro/famiglia'],
-    ['Conti e carte', 'Saldi di apertura, chiusure e addebiti delle carte', 'altro/conti'],
-    ['Spese ricorrenti', s.ricorrenti.filter((r) => r.attiva).length ? `${s.ricorrenti.filter((r) => r.attiva).length} attive` : 'Mutuo, abbonamenti, asilo…', 'altro/ricorrenti'],
-    ['Categorie', `${s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).length} voci di spesa, ${s.categorie.filter((c) => c.tipo === 'entrata' && c.attiva).length} di entrata`, 'altro/categorie'],
-    ['Budget', 'Per macro e sottocategoria, anche mese per mese', 'altro/budget'],
-    ['Impostazioni', `Periodo dal ${s.impostazioni.giornoInizioPeriodo} del mese · obiettivo risparmio · privacy e PIN`, 'altro/impostazioni'],
-    ['Google Drive', s.drive.collegato ? 'Collegato · sincronizzazione automatica' : 'Non collegato: i dati sono solo su questo telefono', 'altro/drive'],
-    ['Dati', 'Esporta, dati di esempio, azzera', 'altro/dati'],
-  ];
   return (
     <>
-      <TestataChiara titolo="Stato Patrimoniale">
-        <div className="small muted" style={{ fontSize: 13 }}>Al {new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
-        <div className="grande num">{euro(totale)}</div>
-        <div className="small muted" style={{ fontSize: 13 }}>Liquidità netta · tocca un conto per allinearne il saldo</div>
-      </TestataChiara>
-      <main className="pagina">
+      <section className="scheda pad">
+        <div className="small muted" style={{ fontSize: 13 }}>Liquidità netta al {new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
+        <div className="num" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 30, fontWeight: 700 }}>{euro(totale)}</div>
+        <div className="small muted">Tocca un conto per allinearne il saldo</div>
+      </section>
         {attivi.length === 0 && <div className="scheda vuoto">Nessun conto. <button type="button" className="link" onClick={() => vai('altro/conti')}>Aggiungi il primo</button></div>}
         {gruppi.filter((g) => g.conti.length > 0).map((g) => {
           const tot = g.conti.reduce((t, c) => t + saldoConto(c, s.movimenti), 0);
@@ -140,8 +125,30 @@ function StatoPatrimoniale() {
             </div>
           </section>
         )}
+    </>
+  );
+}
+
+function MenuAltro() {
+  const s = useStato();
+  const menu: [string, string, string][] = [
+    ['Importa dalla banca', 'Movimenti da file Excel o CSV della banca', 'altro/importa'],
+    ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
+    ['Definizione budget', 'Per macro e sottocategoria, anche mese per mese', 'altro/budget'],
+    ['Regola i conti', 'Spese comuni anticipate: rimborso o contributo', 'altro/regola'],
+    ['Famiglia', s.impostazioni.membri?.length ? `Componenti: ${s.impostazioni.membri.map((m) => m.nome).join(' e ')}` : 'Imposta la contabilità di Famiglia', 'altro/famiglia'],
+    ['Conti e carte', 'Saldi di apertura, chiusure e addebiti delle carte', 'altro/conti'],
+    ['Spese ricorrenti', s.ricorrenti.filter((r) => r.attiva).length ? `${s.ricorrenti.filter((r) => r.attiva).length} attive` : 'Mutuo, abbonamenti, asilo…', 'altro/ricorrenti'],
+    ['Categorie', `${s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).length} voci di spesa, ${s.categorie.filter((c) => c.tipo === 'entrata' && c.attiva).length} di entrata`, 'altro/categorie'],
+    ['Impostazioni, privacy e PIN', `Periodo dal ${s.impostazioni.giornoInizioPeriodo} del mese · obiettivo risparmio · cifre nascoste · blocco`, 'altro/impostazioni'],
+    ['Google Drive', s.drive.collegato ? 'Collegato · sincronizzazione automatica' : 'Non collegato: i dati sono solo su questo telefono', 'altro/drive'],
+    ['Dati', 'Esporta in Excel, dati di esempio, azzera', 'altro/dati'],
+  ];
+  return (
+    <>
+      <TestataChiara titolo="Altro" />
+      <main className="pagina">
         <section className="sezione">
-          <h2>Altro</h2>
           <div className="scheda">
             {menu.map(([t, d, r]) => (
               <button type="button" key={r} className="riga" onClick={() => vai(r)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>

@@ -39,7 +39,7 @@ export function AvvisoCopertura() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span className="small muted">{andamento ? 'Dal saldo giorno per giorno del Cash Flow' : 'Stipendi in arrivo non considerati'}</span>
-              <button type="button" className="link" onClick={() => vai(andamento ? 'report?cf=1' : 'altro')}>Dettaglio</button>
+              <button type="button" className="link" onClick={() => vai(andamento ? 'budget?cf=1' : 'patrimonio?conti=1')}>Dettaglio</button>
             </div>
           </section>
         );
