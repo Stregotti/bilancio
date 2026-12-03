@@ -1,5 +1,6 @@
 // Calcoli: periodi contabili, saldi, Conto Economico, budget (specifiche, sezione 4).
 import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from './types';
+import { cifreNascoste, MASCHERA } from './privacy';
 
 // ---------- Date ----------
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -58,11 +59,15 @@ export const nelPeriodo = (movimenti: Movimento[], p: { inizio: string; fine: st
 const fmt0 = new Intl.NumberFormat('it-IT', { maximumFractionDigits: 0 });
 const fmt2 = new Intl.NumberFormat('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function euro(n: number, decimali: boolean | 'auto' = 'auto') {
+  return cifreNascoste() ? `${MASCHERA} €` : euroVisibile(n, decimali);
+}
+/** Come euro(), ma sempre in chiaro (es. l'importo che si sta digitando). */
+export function euroVisibile(n: number, decimali: boolean | 'auto' = 'auto') {
   const usa2 = decimali === true || (decimali === 'auto' && Math.round(n * 100) % 100 !== 0);
   const s = (usa2 ? fmt2 : fmt0).format(Math.abs(n));
   return `${n < -0.004 ? '−' : ''}${s} €`;
 }
-export const euroSegno = (n: number) => `${n > 0.004 ? '+' : ''}${euro(n)}`;
+export const euroSegno = (n: number) => `${n > 0.004 && !cifreNascoste() ? '+' : ''}${euro(n)}`;
 
 // Quota personale di una spesa (una spesa comune pesa solo per la parte non comune).
 export const quotaPersonale = (m: Movimento) => (m.comune ? 1 - (m.quotaComune ?? 1) : 1);

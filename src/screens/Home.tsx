@@ -6,11 +6,13 @@ import {
 } from '../data/calc';
 import { BarraBudget, Icona, classeStato, vai } from '../ui/comuni';
 import { StatoSync } from './Drive';
+import { alternaCifre, useCifreNascoste } from '../data/privacy';
 import { AvvisoCopertura, useCopertura } from './Copertura';
 import { ScadenzeHome } from './ScadenzeHome';
 
 export function Home() {
   const s = useStato();
+  const nascoste = useCifreNascoste();
   const g = giornoInizioPml(s.impostazioni);
   const [delta, setDelta] = useState(0);
   const p = spostaPeriodo(periodoDi(oggi(), g), delta, g);
@@ -53,7 +55,12 @@ export function Home() {
           </div>
         </div>
         <div>
-          <div className="small" style={{ opacity: 0.9, fontSize: 13 }}>Risparmio del mese (utile netto)</div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="small" style={{ opacity: 0.9, fontSize: 13 }}>Risparmio del mese (utile netto)</div>
+            <button type="button" className="icona-btn occhio-btn" aria-label={nascoste ? 'Mostra le cifre' : 'Nascondi le cifre'} onClick={alternaCifre}>
+              <Icona nome={nascoste ? 'occhioChiuso' : 'occhio'} size={22} />
+            </button>
+          </div>
           <div className="grande num">{euro(ce.risparmio)}</div>
           <div style={{ fontSize: 13, opacity: 0.9 }}>
             {tasso !== null ? `${tasso}% delle entrate · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%` : 'Stipendio non ancora arrivato nel periodo'}

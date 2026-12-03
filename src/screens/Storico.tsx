@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
+import { cifra } from '../data/privacy';
 import { useStato } from '../data/store';
 import { contoEconomico, euro, macroDiSpesa } from '../data/calc';
 
-const n0 = (v: number) => `${v < 0 ? '−' : ''}${Math.round(Math.abs(v)).toLocaleString('it-IT')}`;
+const n0 = (v: number) => cifra(`${v < 0 ? '−' : ''}${Math.round(Math.abs(v)).toLocaleString('it-IT')}`);
 import type { Movimento } from '../data/types';
 
 // Report Storico: entrate, spese e risparmio anno per anno, e l'andamento di ogni macro-categoria.

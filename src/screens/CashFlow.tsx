@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { cifra } from '../data/privacy';
 import { nuovoId, store, useStato } from '../data/store';
 import { andamentoCassa, cashFlow, chiavePeriodo, dataBreve, euro, oggi, periodoDi, spostaPeriodo, type RigaCashFlow } from '../data/calc';
 import type { Previsione } from '../data/types';
@@ -59,7 +60,7 @@ export function CashFlowVista() {
                 <span className="num" style={{ textAlign: 'right', color: 'var(--muted)', borderBottom: '1px dashed #C9C6BE', paddingBottom: 2 }}>{r.previsto ? euro(r.previsto) : '—'}</span>
                 <span className="num" style={{ textAlign: 'right' }}>{euro(r.consuntivo)}</span>
                 <span className={`num ${d > 0.5 ? 'ok-text' : d < -0.5 ? 'bad-text' : 'muted'}`} style={{ textAlign: 'right', fontWeight: 600 }}>
-                  {r.previsto && !futuro ? `${d >= 0 ? '+' : '−'}${Math.round(Math.abs(d)).toLocaleString('it-IT')}` : ''}
+                  {r.previsto && !futuro ? cifra(`${d >= 0 ? '+' : '−'}${Math.round(Math.abs(d)).toLocaleString('it-IT')}`) : ''}
                 </span>
               </button>
               {aperta === r.voce && <EditorPrevisione chiave={chiave} voce={r.voce} base={r.base} straordinarie={r.straordinarie} chiudi={() => setAperta(null)} />}

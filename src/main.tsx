@@ -10,11 +10,16 @@ import { Report } from './screens/Report';
 import { Altro } from './screens/Altro';
 import { avviaSincronizzazioneAutomatica } from './data/sync';
 import { generaAutomatiche } from './data/scadenze';
+import { useBloccato } from './sicurezza/blocco';
+import { SchermataBlocco } from './screens/Blocco';
+import { useCifreNascoste } from './data/privacy';
 
 function App() {
   const { percorso, parametri } = useRotta();
   const s = useStato();
   const aggiornamento = useAggiornamento();
+  const bloccato = useBloccato();
+  useCifreNascoste(); // ridisegna tutto quando si nascondono o mostrano le cifre
   // Ricorrenti automatiche arrivate a scadenza: all'apertura, quando cambiano e al ritorno in primo piano.
   useEffect(() => { if (s.pronto) generaAutomatiche().catch(() => {}); }, [s.pronto, s.ricorrenti]);
   useEffect(() => {
@@ -22,6 +27,7 @@ function App() {
     document.addEventListener('visibilitychange', f);
     return () => document.removeEventListener('visibilitychange', f);
   }, []);
+  if (bloccato) return <SchermataBlocco />;
   if (!s.pronto) return <div className="vuoto" style={{ paddingTop: 80 }}>Caricamento…</div>;
 
   const [sezione, sotto] = percorso.split('/');

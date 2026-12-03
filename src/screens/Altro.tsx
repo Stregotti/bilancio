@@ -1,4 +1,9 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { impostaDefaultNascosti, impostaNascoste, useDefaultNascosti } from '../data/privacy';
+import {
+  attivaBiometria, biometriaDisponibile, disattivaBiometria, disattivaBlocco, impostaDopoMinuti, impostaPin, pinCorretto, useConfigBlocco,
+} from '../sicurezza/blocco';
+import { Tastierino } from './Blocco';
 import { store, nuovoId, useStato } from '../data/store';
 import type { Budget, Conto, TipoConto } from '../data/types';
 import { creditoFamiglia, euro, idBudget, macroDiSpesa, oggi, saldoConto } from '../data/calc';
@@ -64,7 +69,7 @@ function StatoPatrimoniale() {
     ['Spese ricorrenti', s.ricorrenti.filter((r) => r.attiva).length ? `${s.ricorrenti.filter((r) => r.attiva).length} attive` : 'Mutuo, abbonamenti, asilo…', 'altro/ricorrenti'],
     ['Categorie', `${s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).length} voci di spesa, ${s.categorie.filter((c) => c.tipo === 'entrata' && c.attiva).length} di entrata`, 'altro/categorie'],
     ['Budget', 'Per macro e sottocategoria, anche mese per mese', 'altro/budget'],
-    ['Impostazioni', `Periodo dal ${s.impostazioni.giornoInizioPeriodo} del mese · obiettivo risparmio`, 'altro/impostazioni'],
+    ['Impostazioni', `Periodo dal ${s.impostazioni.giornoInizioPeriodo} del mese · obiettivo risparmio · privacy e PIN`, 'altro/impostazioni'],
     ['Google Drive', s.drive.collegato ? 'Collegato · sincronizzazione automatica' : 'Non collegato: i dati sono solo su questo telefono', 'altro/drive'],
     ['Dati', 'Esporta, dati di esempio, azzera', 'altro/dati'],
   ];
@@ -342,7 +347,98 @@ function Impostazioni() {
       <label className="campo">Obiettivo di risparmio (% delle entrate)
         <input type="number" min={0} max={100} value={Math.round(imp.obiettivoRisparmio * 100)} onChange={(e) => store.salvaImpostazioni({ obiettivoRisparmio: Math.min(100, Math.max(0, Number(e.target.value) || 0)) / 100 })} />
       </label>
+      <Privacy />
+      <Accesso />
     </Sottopagina>
+  );
+}
+
+// ---------- Privacy e accesso (valgono solo per questo dispositivo) ----------
+function Privacy() {
+  const nascosti = useDefaultNascosti();
+  return (
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <h2>Privacy</h2>
+      <span className="small muted">All'apertura dell'app le cifre sono</span>
+      <div className="segmenti">
+        <button type="button" aria-pressed={!nascosti} onClick={() => { impostaDefaultNascosti(false); impostaNascoste(false); }}>Visibili</button>
+        <button type="button" aria-pressed={nascosti} onClick={() => { impostaDefaultNascosti(true); impostaNascoste(true); }}>Nascoste</button>
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>In Home l'occhio accanto al risparmio le mostra o nasconde al volo.</p>
+    </section>
+  );
+}
+
+type PassoPin = null | 'scegli' | 'conferma' | 'cambia' | 'disattiva';
+function Accesso() {
+  const config = useConfigBlocco();
+  const [passo, setPasso] = useState<PassoPin>(null);
+  const [lunghezza, setLunghezza] = useState(6);
+  const [primo, setPrimo] = useState('');
+  const [errore, setErrore] = useState(0);
+  const [bio, setBio] = useState(false);
+  useEffect(() => { biometriaDisponibile().then(setBio); }, []);
+
+  const tastierino = (titolo: string, n: number, f: (pin: string) => void) => (
+    <div className="scheda" style={{ padding: 16, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+      <b>{titolo}</b>
+      <Tastierino key={titolo} lunghezza={n} errore={errore} onCompleto={f} />
+      <button type="button" className="link-btn" onClick={() => { setPasso(null); setErrore(0); }}>Annulla</button>
+    </div>
+  );
+  const sbagliato = () => { setErrore((e) => e + 1); toast('PIN errato'); };
+
+  let corpo;
+  if (passo === 'scegli') corpo = (
+    <>
+      <div className="segmenti">
+        {[4, 6].map((n) => <button type="button" key={n} aria-pressed={lunghezza === n} onClick={() => setLunghezza(n)}>{n} cifre</button>)}
+      </div>
+      {tastierino(`Scegli un PIN di ${lunghezza} cifre`, lunghezza, (pin) => { setPrimo(pin); setPasso('conferma'); })}
+    </>
+  );
+  else if (passo === 'conferma') corpo = tastierino('Ripeti il PIN', lunghezza, async (pin) => {
+    if (pin !== primo) { toast('I due PIN non coincidono'); setPasso('scegli'); return; }
+    await impostaPin(pin); setPasso(null); toast('Blocco attivato');
+  });
+  else if (passo === 'cambia' && config) corpo = tastierino('PIN attuale', config.lunghezza, async (pin) => {
+    if (await pinCorretto(pin)) setPasso('scegli'); else sbagliato();
+  });
+  else if (passo === 'disattiva' && config) corpo = tastierino('PIN attuale', config.lunghezza, async (pin) => {
+    if (await pinCorretto(pin)) { disattivaBlocco(); setPasso(null); toast('Blocco disattivato'); } else sbagliato();
+  });
+  else if (!config) corpo = (
+    <button type="button" className="btn pieno largo" onClick={() => setPasso('scegli')}>Attiva il blocco con PIN</button>
+  );
+  else corpo = (
+    <>
+      {bio ? (
+        <button type="button" className="interruttore" aria-pressed={!!config.credenziale} onClick={async () => {
+          if (config.credenziale) { disattivaBiometria(); return; }
+          try { if (await attivaBiometria()) toast('Impronta / Face ID attivati'); }
+          catch { toast('Impronta / Face ID non attivati'); }
+        }}><span className="traccia" />Sblocco con impronta o Face ID</button>
+      ) : <p className="small muted" style={{ margin: 0 }}>Su questo dispositivo lo sblocco biometrico non è disponibile: si usa il PIN.</p>}
+      <span className="small muted">Blocca di nuovo dopo</span>
+      <div className="segmenti">
+        {[[0, 'Subito'], [1, '1 min'], [5, '5 min'], [15, '15 min']].map(([m, t]) => (
+          <button type="button" key={m} aria-pressed={config.dopoMinuti === m} onClick={() => impostaDopoMinuti(m as number)}>{t}</button>
+        ))}
+      </div>
+      <p className="small muted" style={{ margin: 0 }}>Tempo passato con l'app chiusa o in secondo piano.</p>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <button type="button" className="btn" style={{ flex: 1 }} onClick={() => setPasso('cambia')}>Cambia PIN</button>
+        <button type="button" className="btn pericolo" style={{ flex: 1 }} onClick={() => setPasso('disattiva')}>Disattiva blocco</button>
+      </div>
+    </>
+  );
+
+  return (
+    <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <h2>Accesso all'app</h2>
+      {!passo && <p className="small muted" style={{ margin: 0 }}>{config ? `Blocco attivo con PIN di ${config.lunghezza} cifre.` : "Chiede un PIN (e, se vuoi, impronta o Face ID) per aprire l'app su questo telefono."}</p>}
+      {corpo}
+    </section>
   );
 }
 

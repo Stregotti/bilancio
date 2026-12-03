@@ -138,3 +138,21 @@ h2 { margin: 0; font-size: 15px; font-weight: 700; }
 
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + var(--safe-bottom)); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; z-index: 20; }
 .banner-aggiorna { background: var(--accent-soft); color: var(--accent); padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 600; }
+
+/* Blocco dell'app */
+.blocco { position: fixed; inset: 0; z-index: 100; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: calc(24px + env(safe-area-inset-top, 0px)) 24px calc(24px + var(--safe-bottom)); }
+.blocco h1 { margin: 0; font-size: 22px; }
+.blocco .btn.largo { max-width: 320px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.lucchetto { width: 56px; height: 56px; border-radius: 16px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: center; }
+.link-btn { background: none; border: 0; color: var(--accent); font-weight: 600; font-size: 14px; min-height: 44px; padding: 0 12px; }
+.tastierino { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.pallini { display: flex; gap: 14px; height: 16px; }
+.pallini span { width: 14px; height: 14px; border-radius: 7px; border: 2px solid var(--accent); }
+.pallini span.pieno { background: var(--accent); }
+.pallini.scuoti { animation: scuoti .35s; }
+@keyframes scuoti { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.tasti { display: grid; grid-template-columns: repeat(3, 72px); gap: 14px 22px; }
+.tasti button { width: 72px; height: 72px; border-radius: 36px; border: 0; background: var(--surface); box-shadow: 0 1px 3px rgba(0,0,0,.1); font-size: 26px; font-weight: 600; color: var(--ink); display: flex; align-items: center; justify-content: center; }
+.tasti button:active { background: var(--accent-soft); }
+.tasti button[aria-label] { background: none; box-shadow: none; }
+.occhio-btn { width: 44px; height: 44px; margin: -10px -10px -10px 0; }

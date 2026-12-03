@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { store, useStato } from '../data/store';
 import type { Movimento, TipoMovimento } from '../data/types';
-import { euro, oggi } from '../data/calc';
+import { euro, oggi, euroVisibile } from '../data/calc';
 import { Icona, Selettore, toast, vai } from '../ui/comuni';
 
 const CAUSALI: { v: NonNullable<Movimento['causale']>; t: string }[] = [
@@ -110,7 +110,7 @@ export function Inserimento({ id }: { id?: string | null }) {
 
         <div>
           <div className="importo-grande num" style={{ color: tipo === 'entrata' || rettifica ? 'var(--ok)' : undefined }} aria-live="polite">
-            {segno}{euro(importo, true)}
+            {segno}{euroVisibile(importo, true)}
           </div>
           <div className="due" style={{ marginTop: 8 }}>
             <label className="campo"><span className="small">Data</span>
