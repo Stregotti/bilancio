@@ -73,6 +73,14 @@ export class Store {
   onModifica: () => void = () => {};
   // Chiamata dopo un salvataggio fatto dall'utente (es. per allineare la contabilità di Famiglia).
   onSalvati: (movimenti: Movimento[]) => void = () => {};
+  // Famiglia: chi registra (il componente di questo telefono); resta quello originale nelle modifiche.
+  autore: () => string | undefined = () => undefined;
+  private conAutore<T extends { id?: string; autore?: string }>(m: T): T {
+    if (this.contabilita !== 'famiglia') return m;
+    const prima = m.id ? this.stato.movimenti.find((x) => x.id === m.id)?.autore : undefined;
+    const autore = m.autore ?? prima ?? this.autore();
+    return autore ? { ...m, autore } : m;
+  }
   private db: Promise<IDBDatabase> | null = null;
 
   constructor(readonly contabilita: NomeContabilita, private categorieIniziali: () => Categoria[]) {
@@ -160,7 +168,7 @@ export class Store {
 
   async salvaMovimento(m: Omit<Movimento, 'id' | 'creatoIl' | 'modificatoIl'> & { id?: string; creatoIl?: string }) {
     const ora = new Date().toISOString();
-    const completo: Movimento = { ...m, id: m.id ?? nuovoId(), creatoIl: m.creatoIl ?? ora, modificatoIl: ora };
+    const completo: Movimento = { ...this.conAutore(m), id: m.id ?? nuovoId(), creatoIl: m.creatoIl ?? ora, modificatoIl: ora };
     const db = await this.db!;
     await richiesta(db.transaction('movimenti', 'readwrite').objectStore('movimenti').put(completo));
     const altri = this.stato.movimenti.filter((x) => x.id !== completo.id);
@@ -176,7 +184,7 @@ export class Store {
   async salvaMovimenti(lista: (Omit<Movimento, 'creatoIl' | 'modificatoIl'> & { creatoIl?: string })[]) {
     if (!lista.length) return;
     const ora = new Date().toISOString();
-    const completi: Movimento[] = lista.map((m) => ({ ...m, creatoIl: m.creatoIl ?? ora, modificatoIl: ora }));
+    const completi: Movimento[] = lista.map((m) => ({ ...this.conAutore(m), creatoIl: m.creatoIl ?? ora, modificatoIl: ora }));
     const db = await this.db!;
     const tx = db.transaction('movimenti', 'readwrite');
     completi.forEach((m) => tx.objectStore('movimenti').put(m));

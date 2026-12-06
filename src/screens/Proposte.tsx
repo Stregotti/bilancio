@@ -5,6 +5,7 @@ import { storeFamiglia, storePersonale, useStatoDi, type Stato } from '../data/s
 import { dataBreve, euro, oggi } from '../data/calc';
 import type { Proposta } from '../data/types';
 import { TestataChiara, toast } from '../ui/comuni';
+import { autoreDi, giaInFamiglia } from '../data/famiglia';
 
 type Contab = 'personale' | 'famiglia';
 const norm = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
@@ -15,7 +16,8 @@ function precedente(p: Proposta, tutte: Proposta[], pers: Stato, fam: Stato) {
     .sort((a, b) => b.ricevutaIl.localeCompare(a.ricevutaIl));
   for (const x of prima) {
     const mp = pers.movimenti.find((m) => m.id === x.movimentoId && !m.eliminato);
-    if (mp) return { contab: 'personale' as Contab, contoId: mp.contoSuggeritoId, categoriaId: mp.categoriaSuggeritaId };
+    if (mp?.comune) return { contab: 'famiglia' as Contab, contoId: `p:${mp.contoId}`, categoriaId: mp.categoriaFamigliaId };
+    if (mp) return { contab: 'personale' as Contab, contoId: mp.contoId, categoriaId: mp.categoriaId };
     const mf = fam.movimenti.find((m) => m.id === x.movimentoId && !m.eliminato);
     if (mf) return { contab: 'famiglia' as Contab, contoId: mf.contoId, categoriaId: mf.categoriaId };
   }
@@ -71,6 +73,9 @@ function SchedaProposta({ p }: { p: Proposta }) {
   const suggerisci = (c: Contab) => {
     const s = c === 'famiglia' ? fam : pers;
     const usaPrec = prec && prec.contab === c;
+    if (usaPrec && prec.contoId?.startsWith('p:')) {
+      return { contoId: prec.contoId, categoriaId: (prec.categoriaId && s.categorie.some((x) => x.id === prec.categoriaId) ? prec.categoriaId : '') };
+    }
     const conto = (usaPrec && s.conti.find((x) => x.id === prec.contoId))
       || (p.contoSuggerito && s.conti.find((x) => x.attivo && norm(x.nome).includes(norm(p.contoSuggerito))))
       || s.conti.find((x) => x.id === s.impostazioni.contoPredefinitoId) || s.conti.find((x) => x.attivo && !x.membro);
@@ -86,6 +91,10 @@ function SchedaProposta({ p }: { p: Proposta }) {
   const [data, setData] = useState(p.scadenza || p.ricevutaIl.slice(0, 10) || oggi());
   const [descrizione, setDescrizione] = useState(p.mittente);
   const [salvo, setSalvo] = useState(false);
+  const [confermaDoppione, setConfermaDoppione] = useState(false);
+  const valore = Math.round((Number(importo.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
+  // Già in Famiglia? (es. la stessa bolletta confermata dall'altro componente)
+  const simili = contab === 'famiglia' && valore > 0 ? giaInFamiglia(valore, data, [`pers-email-${p.id}`]) : [];
 
   function cambiaContab(c: Contab) {
     setContab(c);
@@ -94,18 +103,30 @@ function SchedaProposta({ p }: { p: Proposta }) {
   }
 
   async function registra() {
-    const v = Math.round((Number(importo.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
+    const v = valore;
     if (v <= 0) return toast("Scrivi l'importo");
     if (!contoId) return toast('Scegli il conto');
     if (!categoriaId) return toast('Scegli la categoria');
+    if (simili.length && !confermaDoppione) { setConfermaDoppione(true); return; }
     setSalvo(true);
     try {
-      const destinazione = contab === 'famiglia' ? storeFamiglia : storePersonale;
       const id = `email-${p.id}`;
-      await destinazione.salvaMovimento({ id, data, tipo: 'spesa', importo: v, contoId, categoriaId, descrizione: descrizione.trim() || p.mittente, note: `Dall'email${p.oggetto ? ` «${p.oggetto}»` : ''}` });
+      const base = { id, data, tipo: 'spesa' as const, importo: v, descrizione: descrizione.trim() || p.mittente, note: `Dall'email${p.oggetto ? ` «${p.oggetto}»` : ''}` };
+      if (contab === 'famiglia' && contoId.startsWith('p:')) {
+        // Spesa della Famiglia pagata dal mio conto: spesa comune anticipata (entra da sola nella Famiglia).
+        await storePersonale.salvaMovimento({ ...base, contoId: contoId.slice(2), comune: true, quotaComune: 1, statoComune: 'da_rimborsare', categoriaFamigliaId: categoriaId });
+      } else {
+        await (contab === 'famiglia' ? storeFamiglia : storePersonale).salvaMovimento({ ...base, contoId, categoriaId });
+      }
       await storePersonale.esitoProposta(p.id, { stato: 'accettata', movimentoId: id });
       toast(`Registrata${contab === 'famiglia' ? ' nella Famiglia' : ''}`);
     } finally { setSalvo(false); }
+  }
+
+  /** È la stessa spesa già registrata in Famiglia: la proposta è gestita, senza un nuovo movimento. */
+  async function eLaStessa(id: string) {
+    await storePersonale.esitoProposta(p.id, { stato: 'accettata', movimentoId: id });
+    toast('Segnata come già registrata');
   }
 
   const macro = [...new Set(categorie.map((c) => c.macro))];
@@ -129,12 +150,18 @@ function SchedaProposta({ p }: { p: Proposta }) {
         <label className="campo">Importo<input inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} placeholder="0,00" /></label>
         <label className="campo">Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
       </div>
-      <label className="campo">Conto
+      <label className="campo">{contab === 'famiglia' ? 'Pagata con' : 'Conto'}
         <select value={contoId} onChange={(e) => setContoId(e.target.value)}>
           <option value="">Scegli…</option>
-          {conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          {contab === 'famiglia' ? (
+            <>
+              <optgroup label="Conti della Famiglia">{conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>
+              <optgroup label="Pagata da me (spesa comune anticipata)">{pers.conti.filter((c) => c.attivo && c.id !== 'c-comune').map((c) => <option key={c.id} value={`p:${c.id}`}>{c.nome}</option>)}</optgroup>
+            </>
+          ) : conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
         </select>
       </label>
+      {contab === 'famiglia' && contoId.startsWith('p:') && <div className="small muted">Spesa comune pagata da te: resta un credito verso la Famiglia fino al rimborso (Regola i conti).</div>}
       <label className="campo">Categoria
         <select value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)}>
           <option value="">Scegli…</option>
@@ -142,9 +169,21 @@ function SchedaProposta({ p }: { p: Proposta }) {
         </select>
       </label>
       <label className="campo">Descrizione<input value={descrizione} onChange={(e) => setDescrizione(e.target.value)} /></label>
+      {simili.length > 0 && (
+        <div className="avviso-famiglia small" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <b>Forse è già nella Famiglia:</b>
+          {simili.map((m) => (
+            <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
+              <span>{m.descrizione || 'Spesa'} · {euro(m.importo)} · {dataBreve(m.data)}{autoreDi(m) ? ` · registrata da ${autoreDi(m)}` : ''}</span>
+              <button type="button" className="link" style={{ minHeight: 44, flex: '0 0 auto' }} onClick={() => eLaStessa(m.id)}>È la stessa</button>
+            </div>
+          ))}
+          {confermaDoppione && <span>Se è un'altra spesa, tocca «Registra comunque».</span>}
+        </div>
+      )}
       <div className="due">
         <button type="button" className="btn bordo" onClick={() => storePersonale.esitoProposta(p.id, { stato: 'scartata' })}>Scarta</button>
-        <button type="button" className="btn pieno" disabled={salvo} onClick={registra}>Registra</button>
+        <button type="button" className="btn pieno" disabled={salvo} onClick={registra}>{simili.length && confermaDoppione ? 'Registra comunque' : 'Registra'}</button>
       </div>
       {p.link && <a className="link small" href={p.link} target="_blank" rel="noopener" style={{ alignSelf: 'flex-start', minHeight: 32 }}>Apri l'email</a>}
     </section>

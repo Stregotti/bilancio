@@ -24,6 +24,7 @@ export interface Movimento {
   creatoIl: string;
   modificatoIl: string;
   eliminato?: boolean;
+  autore?: string; // Famiglia: componente che l'ha registrato (id del membro)
 }
 
 export type TipoConto = 'cc' | 'carta' | 'contanti' | 'deposito' | 'temporaneo';
@@ -158,6 +159,7 @@ export interface Impostazioni {
   importBanca?: import('../importa/banca').ImpostazioniImport;
   membri?: { id: string; nome: string }[]; // Famiglia: i componenti (per contributi e anticipi)
   membroId?: string; // Personale: quale componente della Famiglia sono io // formati dei file, regole di classificazione
+  nonDoppioni?: string[]; // Famiglia: coppie di movimenti segnate come «non sono doppioni» (id1|id2)
 }
 
 export const IMPOSTAZIONI_DEFAULT: Impostazioni = {

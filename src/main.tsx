@@ -11,6 +11,7 @@ import { Movimenti } from './screens/Movimenti';
 import { Bilancio, BudgetCashFlow, Report } from './screens/Report';
 import { Patrimonio } from './screens/Patrimonio';
 import { Proposte } from './screens/Proposte';
+import { Doppioni } from './screens/Doppioni';
 import { Altro } from './screens/Altro';
 import { avviaSincronizzazioneAutomatica } from './data/sync';
 import { generaAutomatiche } from './data/scadenze';
@@ -49,6 +50,7 @@ function App() {
         : sezione === 'budget' ? <BudgetCashFlow key={parametri.get('cf') ?? ''} cashFlow={parametri.get('cf') === '1'} />
         : sezione === 'patrimonio' ? <Patrimonio key={parametri.get('conti') ?? ''} conti={parametri.get('conti') === '1'} />
         : sezione === 'proposte' ? <Proposte />
+        : sezione === 'doppioni' ? <Doppioni />
         : sezione === 'report' ? <Report />
         : sezione === 'altro' ? <Altro sezione={sotto} />
         : <Home />}
@@ -82,6 +84,7 @@ function useAggiornamento() {
 const aggiornaDebiti = () => registraDebiti([...storePersonale.get().patrimonio, ...storeFamiglia.get().patrimonio]);
 storePersonale.subscribe(aggiornaDebiti);
 storeFamiglia.subscribe(aggiornaDebiti);
+storeFamiglia.autore = () => storePersonale.get().impostazioni.membroId;
 storePersonale.onSalvati = (ms) => { allineaFamiglia(ms).catch((e) => console.warn('Allineamento Famiglia non riuscito', e)); };
 avviaSincronizzazioneAutomatica();
 createRoot(document.getElementById('root')!).render(<App />);

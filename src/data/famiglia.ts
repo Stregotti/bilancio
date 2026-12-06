@@ -110,3 +110,46 @@ export async function regolaDebito(d: Debito, modo: 'rimborso' | 'contributo', o
   }
   if (aperte.length) await storePersonale.salvaMovimenti(aperte.map((m) => ({ ...m, statoComune: modo === 'rimborso' ? 'rimborsata' : 'contributo' })));
 }
+
+// ---------- Possibili doppioni nella Famiglia ----------
+// Stessa spesa registrata due volte (es. una bolletta confermata da entrambi): stesso importo, date entro 7 giorni.
+export const chiaveCoppia = (a: string, b: string) => [a, b].sort().join('|');
+const giorniTra = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
+
+export function possibiliDoppioni(movimenti: Movimento[], nonDoppioni: string[] = []): [Movimento, Movimento][] {
+  const ignora = new Set(nonDoppioni);
+  const perImporto = new Map<number, Movimento[]>();
+  for (const m of movimenti) {
+    if (m.eliminato || m.tipo !== 'spesa' || m.importo <= 0) continue;
+    const k = Math.round(m.importo * 100);
+    perImporto.set(k, [...(perImporto.get(k) ?? []), m]);
+  }
+  const out: [Movimento, Movimento][] = [];
+  for (const lista of perImporto.values()) {
+    if (lista.length < 2) continue;
+    lista.sort((a, b) => a.data.localeCompare(b.data));
+    for (let i = 0; i < lista.length; i++) for (let j = i + 1; j < lista.length; j++) {
+      if (giorniTra(lista[i].data, lista[j].data) > 7) break;
+      if (!ignora.has(chiaveCoppia(lista[i].id, lista[j].id))) out.push([lista[i], lista[j]]);
+    }
+  }
+  return out.sort((a, b) => b[0].data.localeCompare(a[0].data));
+}
+
+/** Spese della Famiglia che potrebbero essere la stessa di quella che sto per registrare. */
+export function giaInFamiglia(importo: number, data: string, escludi: string[] = []): Movimento[] {
+  const k = Math.round(importo * 100);
+  return storeFamiglia.get().movimenti.filter((m) => !m.eliminato && m.tipo === 'spesa' && Math.round(m.importo * 100) === k
+    && giorniTra(m.data, data) <= 7 && !escludi.includes(m.id));
+}
+
+/** Chi l'ha registrata: dal campo autore o, per le spese anticipate, dal conto "Anticipato da…". */
+export function autoreDi(m: Movimento): string | undefined {
+  const fam = storeFamiglia.get();
+  const membri = fam.impostazioni.membri ?? [];
+  const id = m.autore ?? fam.conti.find((c) => c.id === m.contoId)?.membro;
+  return membri.find((x) => x.id === id)?.nome;
+}
+
+/** Il movimento della Famiglia è la copia di una mia spesa comune: va eliminata quella originale. */
+export const originaleMio = (m: Movimento) => (m.id.startsWith('pers-') ? storePersonale.get().movimenti.find((x) => `pers-${x.id}` === m.id && !x.eliminato) : undefined);

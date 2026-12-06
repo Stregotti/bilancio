@@ -7,6 +7,7 @@ import {
   budgetVoce, contoEconomico, creditoFamiglia, euro, euroSegno, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi,
   periodoDi, saldoConto, spostaPeriodo, statoBudget, MESI_BREVI, daIso,
 } from '../data/calc';
+import { possibiliDoppioni } from '../data/famiglia';
 import { AzioniTestata, BarraBudget, Icona, classeStato, vai } from '../ui/comuni';
 import { StatoSync } from './Drive';
 import { alternaCifre, useCifreNascoste } from '../data/privacy';
@@ -42,6 +43,8 @@ export function Home() {
 
   const daFare: { titolo: string; sotto: string; azione: string; vai: string }[] = [];
   const proposte = useStatoDi('personale').proposte.filter((p) => p.stato === 'nuova');
+  const doppioni = famiglia ? possibiliDoppioni(s.movimenti, s.impostazioni.nonDoppioni) : [];
+  if (doppioni.length) daFare.push({ titolo: doppioni.length === 1 ? 'Un possibile doppione' : `${doppioni.length} possibili doppioni`, sotto: doppioni.slice(0, 2).map(([a]) => `${a.descrizione || 'Spesa'} ${euro(a.importo)}`).join(' · '), azione: 'Controlla', vai: 'doppioni' });
   if (proposte.length) daFare.push({ titolo: `${proposte.length === 1 ? 'Una spesa' : `${proposte.length} spese`} dalle email`, sotto: proposte.slice(0, 2).map((p) => `${p.mittente}${p.importo ? ` ${euro(p.importo)}` : ''}`).join(' · ') + (proposte.length > 2 ? '…' : ''), azione: 'Conferma', vai: 'proposte' });
   if (!famiglia && credito > 0.004) daFare.push({ titolo: 'Saldo con Famiglia', sotto: `${euro(credito)} a tuo credito`, azione: 'Regola', vai: famigliaImpostata() ? 'altro/regola' : 'movimenti?comuni=1' });
   if (famiglia) for (const d of debiti) daFare.push({ titolo: `Spese anticipate da ${d.nome}`, sotto: `${euro(d.importo)} da rimborsare o lasciare come contributo`, azione: 'Regola', vai: 'altro/regola' });
