@@ -166,9 +166,12 @@ function controllaEmail() {
 /** Prova senza scrivere nulla: mostra nel registro cosa verrebbe proposto dalle email degli ultimi 60 giorni. */
 function prova() {
   if (!REGOLE.length) { console.log('Aggiungi almeno una regola in REGOLE'); return; }
-  for (const { proposta: p } of cerca(60, false)) {
+  console.log('Cerco le email degli ultimi 60 giorni per ' + REGOLE.length + ' fornitori…');
+  const trovate = cerca(60, false);
+  for (const { proposta: p } of trovate) {
     console.log(p.ricevutaIl.slice(0, 10) + ' · ' + p.mittente + ' · importo ' + (p.importo === null ? 'NON TROVATO' : p.importo) + ' · scadenza ' + (p.scadenza || '—') + ' · ' + p.oggetto);
   }
+  console.log(trovate.length ? 'Fine: ' + trovate.length + ' email trovate (nessuna scritta nel foglio).' : 'Nessuna email trovata: controlla i filtri in REGOLE.');
 }
 
 /** Attiva il controllo ogni ora (una sola volta). */
