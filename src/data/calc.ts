@@ -99,7 +99,7 @@ export interface ContoEconomico {
   entrate: number;
   spese: number; // spese personali (quota personale, rettifiche incluse)
   contributiFamiglia: number;
-  capitaleRimborsato: number; // quota capitale delle rate dei mutui: riduce il debito, non è una spesa
+  capitaleRimborsato: number; // di cui quota capitale delle rate dei mutui (già nelle spese): riduce il debito, resta nel patrimonio
   investitoPatrimonio: number; // spese capitalizzate (es. acquisto casa): vanno nel patrimonio
   risparmio: number;
   perCategoria: Map<string, number>; // id categoria → importo (spese personali o entrate)
@@ -119,9 +119,10 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
     } else if (m.tipo === 'spesa') {
       const c = m.categoriaId ? cat.get(m.categoriaId) : undefined;
       if (c?.capitalizzata) { investitoPatrimonio += m.importo * quotaPersonale(m); continue; }
+      // Bilancio famigliare: la rata intera è spesa (riduce il reddito disponibile); la quota capitale è indicata a parte.
       const rata = divisioneRata(m);
       if (rata) capitaleRimborsato += rata.capitale * quotaPersonale(m);
-      const v = (rata ? rata.interessi : m.importo) * quotaPersonale(m);
+      const v = m.importo * quotaPersonale(m);
       spese += v;
       // Quota comune lasciata alla Famiglia senza rimborso: conta come contributo.
       if (m.comune && m.statoComune === 'contributo') contributiFamiglia += m.importo * (m.quotaComune ?? 1);

@@ -130,7 +130,8 @@ export const ISTRUZIONI: Capitolo[] = [
         'Sotto, le entrate per categoria e le note del mese.',
       ] },
       { id: 'nonspesa', titolo: 'Cosa non è spesa', righe: [
-        'Giroconti, spese comuni al 100%, la quota capitale delle rate dei debiti (conta solo l\'interesse) e le categorie che vanno nel patrimonio (es. acquisto casa).',
+        'Giroconti, spese comuni al 100% e le categorie che vanno nel patrimonio (es. acquisto casa: esce nel cash flow, ma non pesa su spese e budget).',
+        "Le rate dei mutui contano **intere** tra le spese, nel budget e nel cash flow. Nel Bilancio la riga «di cui quota capitale» indica la parte che riduce il debito, e «compreso il capitale rimborsato» quanto cresce davvero il patrimonio.",
       ] },
     ],
   },
@@ -184,7 +185,8 @@ export const ISTRUZIONI: Capitolo[] = [
         "Un valore per posizione, da aggiornare quando arriva l'estratto.",
       ], visibile: (c) => c.previdenza || c.immobiliare },
       { id: 'debiti', titolo: 'Debiti e mutui', righe: [
-        'Con il piano rate l\'app calcola il residuo a oggi e divide ogni rata in capitale e interessi.',
+        "Con il piano rate l'app calcola il residuo a oggi e divide ogni rata in capitale e interessi.",
+        'La rata intera è una spesa; la quota capitale riduce il debito, quindi il patrimonio netto cala solo per gli interessi.',
       ], visibile: (c) => c.debiti },
     ],
   },

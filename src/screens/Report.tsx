@@ -165,10 +165,11 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
         <div className="small muted" style={{ fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>{titolo}<Info a="bilancio/voci" piccola etichetta="Istruzioni: contributi Famiglia e risparmio netto" /></div>
         {riga('Entrate', `+${euro(ce.entrate)}`, { color: 'var(--ok)' })}
         {riga(famiglia ? 'Spese' : 'Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
+        {ce.capitaleRimborsato > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', marginTop: -4 }}><span>di cui quota capitale delle rate (riduce il debito, non è persa)</span><span className="num">{euro(ce.capitaleRimborsato)}</span></div>}
         {!famiglia && riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
-        {ce.capitaleRimborsato > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between' }}><span>Quota capitale delle rate (riduce il debito, non è spesa)</span><span className="num">{euro(ce.capitaleRimborsato)}</span></div>}
-        {ce.investitoPatrimonio > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between' }}><span>Investito nel patrimonio (es. acquisto casa)</span><span className="num">{euro(ce.investitoPatrimonio)}</span></div>}
+        {ce.investitoPatrimonio > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between' }}><span>Investito nel patrimonio, fuori dalle spese (es. acquisto casa)</span><span className="num">{euro(ce.investitoPatrimonio)}</span></div>}
         {riga(`${famiglia ? "Avanzo" : "Risparmio netto"}${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
+        {ce.capitaleRimborsato > 0 && <div className="small" style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}><span>{famiglia ? 'Avanzo' : 'Risparmio'} compreso il capitale rimborsato</span><span className="num">{euro(ce.risparmio + ce.capitaleRimborsato)}</span></div>}
       </section>
       )}
 
