@@ -1,5 +1,7 @@
 # Istruzioni per Claude
 
+> **Ramo `prodotto`:** progetto dell'app pubblica (vedi `docs/PRODOTTO.md`). Non fare merge con `main` (app personale) e non riportare modifiche tra i due rami senza richiesta esplicita dell'utente.
+
 - Lingua: interfaccia, commenti e messaggi di commit in **italiano**.
 - Il repository è **pubblico**: non inserire mai dati personali dell'utente (importi, nomi di banche reali legati ai suoi conti, Excel, export, chiavi API, token). I dati di esempio devono essere inventati e generici.
 - L'utente non è uno sviluppatore: spiegare le modifiche in termini di funzionalità, non di codice.
