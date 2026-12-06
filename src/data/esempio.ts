@@ -37,9 +37,9 @@ export function datiEsempio(): Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInvi
   ];
   for (let d = new Date(inizio); d <= ora; d.setDate(d.getDate() + 1)) {
     const giorno = new Date(d);
-    if (giorno.getDate() === 5) add(giorno, 'entrata', 5300 + Math.round(rnd() * 300), 'c-principale', { categoriaId: 'e-paga-lavoro', descrizione: 'Stipendio' });
-    if (giorno.getDate() === 1) add(giorno, 'spesa', 610, 'c-principale', { categoriaId: 's-mutuo', descrizione: 'Rata mutuo' });
-    if (giorno.getDate() === 6) add(giorno, 'giroconto', 1100, 'c-principale', { contoDestId: 'c-comune', causale: 'contributo_famiglia', descrizione: 'Contributo mensile' });
+    if (giorno.getDate() === 27) add(giorno, 'entrata', 2400 + Math.round(rnd() * 150), 'c-principale', { categoriaId: 'e-paga-lavoro', descrizione: 'Stipendio' });
+    if (giorno.getDate() === 1) add(giorno, 'spesa', 750, 'c-principale', { categoriaId: 's-mutuo', descrizione: 'Rata mutuo' });
+    if (giorno.getDate() === 28) add(giorno, 'giroconto', 500, 'c-principale', { contoDestId: 'c-comune', causale: 'contributo_famiglia', descrizione: 'Contributo mensile' });
     if (giorno.getDate() === 12) add(giorno, 'spesa', 70 + rnd() * 40, 'c-principale', { categoriaId: 's-elettricita', descrizione: 'Bolletta luce' });
     if (giorno.getDate() === 20) add(giorno, 'spesa', 35, 'c-principale', { categoriaId: 's-telefono-e-tv', descrizione: 'Telefono e TV' });
     const n = Math.floor(rnd() * 3);
@@ -54,9 +54,9 @@ export function datiEsempio(): Omit<Stato, 'pronto' | 'meta' | 'drive' | 'daInvi
   const anno = ora.getFullYear();
   const mensile = (v: number) => Array(12).fill(v);
   const budget: Budget[] = [
-    ['macro', 'Casa', 900], ['macro', 'Personali', 1000], ['macro', 'Automobile', 150], ['macro', 'Speciali', 300],
+    ['macro', 'Casa', 900], ['macro', 'Personali', 600], ['macro', 'Automobile', 150], ['macro', 'Speciali', 150],
     ['macro', 'Tecnologia', 60], ['macro', 'Formazione', 100], ['macro', 'Altre', 100],
-    ['sotto', 's-alimentari', 350], ['sotto', 's-cene', 250], ['sotto', 's-carburante', 120],
+    ['sotto', 's-alimentari', 300], ['sotto', 's-cene', 120], ['sotto', 's-carburante', 120],
   ].map(([livello, chiave, v]) => ({ id: idBudget(anno, livello as 'macro' | 'sotto', chiave as string), anno, livello: livello as 'macro' | 'sotto', chiave: chiave as string, mensile: mensile(v as number) }));
 
   return { movimenti, conti, categorie, budget, impostazioni: { ...IMPOSTAZIONI_DEFAULT, giornoInizioPeriodo: 5, contoPredefinitoId: 'c-carta-a' } };
