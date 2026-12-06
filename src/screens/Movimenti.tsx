@@ -74,7 +74,7 @@ export function Movimenti({ soloComuni }: { soloComuni: boolean }) {
                       <div className="corpo">
                         <div className="titolo">{m.descrizione || nomeCat.get(m.categoriaId ?? '') || 'Giroconto'}{conNota.has(m.id) && <span className="muted" style={{ marginLeft: 6, verticalAlign: -3 }} aria-label="con nota"><Icona nome="nota" size={15} /></span>}</div>
                         <div className="sotto">
-                          {m.tipo === 'giroconto' ? `${nomeConto.get(m.contoId)} → ${nomeConto.get(m.contoDestId ?? '')}` : `${nomeCat.get(m.categoriaId ?? '') ?? ''} · ${nomeConto.get(m.contoId) ?? ''}`}
+                          {m.tipo === 'giroconto' ? `${nomeConto.get(m.contoId)} → ${nomeConto.get(m.contoDestId ?? '')}` : `${nomeCat.get(m.categoriaId ?? '') ?? (m.comune ? 'Spesa comune (Famiglia)' : '')} · ${nomeConto.get(m.contoId) ?? ''}`}
                           {m.comune ? ` · comune ${Math.round((m.quotaComune ?? 1) * 100)}%` : ''}
                         </div>
                       </div>

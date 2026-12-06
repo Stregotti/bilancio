@@ -58,13 +58,16 @@ export function Inserimento({ id }: { id?: string | null }) {
     else setCifre((cifre + k).replace(/^0+/, '').slice(0, 9));
   };
 
+  // Spesa comune al 100%: non è una spesa mia, la categoria è solo quella della Famiglia.
+  const soloFamiglia = tipo === 'spesa' && contab === 'personale' && comune && quota === 1;
+
   const cambiaTipo = (t: TipoMovimento) => { setTipo(t); setCategoriaId(''); setTutte(false); };
 
   async function salva(nuova: boolean) {
     if (importo <= 0) return toast('Inserisci un importo');
     if (!contoId) return toast('Scegli il conto');
     if (tipo === 'giroconto' && (!contoDestId || contoDestId === contoId)) return toast('Scegli il conto di destinazione');
-    if (tipo !== 'giroconto' && !categoriaId) return toast('Scegli la categoria');
+    if (tipo !== 'giroconto' && !categoriaId && !soloFamiglia) return toast('Scegli la categoria');
     await store.salvaMovimento({
       id: esistente?.id,
       creatoIl: esistente?.creatoIl,
@@ -72,7 +75,7 @@ export function Inserimento({ id }: { id?: string | null }) {
       importo: tipo === 'spesa' && rettifica ? -importo : importo,
       contoDestId: tipo === 'giroconto' ? contoDestId : undefined,
       causale: tipo === 'giroconto' ? causale : undefined,
-      categoriaId: tipo !== 'giroconto' ? categoriaId : undefined,
+      categoriaId: tipo !== 'giroconto' && !soloFamiglia ? categoriaId : undefined,
       descrizione: descrizione.trim() || undefined,
       comune: tipo === 'spesa' && comune ? true : undefined,
       quotaComune: tipo === 'spesa' && comune ? quota : undefined,
@@ -156,6 +159,8 @@ export function Inserimento({ id }: { id?: string | null }) {
               </label>
             )}
           </>
+        ) : soloFamiglia ? (
+          <div className="small muted">Spesa della Famiglia anticipata da te: la categoria è quella della Famiglia, qui sotto.</div>
         ) : (
           <div className="sezione" style={{ gap: 8 }}>
             <div className="sezione-titolo">
@@ -197,6 +202,7 @@ export function Inserimento({ id }: { id?: string | null }) {
                 <div className="chips">
                   {[1, 0.5].map((q) => <button key={q} type="button" className="chip" aria-pressed={quota === q} onClick={() => setQuota(q)}>{q * 100}%</button>)}
                 </div>
+                {quota < 1 && <div className="small">La tua metà conta tra le tue spese, nella categoria scelta sopra.</div>}
                 {conFamiglia && (
                   <label className="campo">Categoria nella Famiglia
                     <select value={categoriaFamigliaId} onChange={(e) => setCategoriaFamigliaId(e.target.value)}>
