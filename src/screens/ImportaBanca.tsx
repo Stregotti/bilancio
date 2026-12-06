@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { store, useStato } from '../data/store';
 import type { Conto, Movimento } from '../data/types';
 import { euro, euroVisibile, MESI_BREVI, saldoConto } from '../data/calc';
-import { Icona, toast, vai } from '../ui/comuni';
+import { Icona, Info, toast, vai } from '../ui/comuni';
 import { leggiTabella, type Tabella } from '../importa/leggiFile';
 import {
   abbina, aggiornaRegole, aMovimento, classificata, identificativoFile, leggiRighe, nuovaRegola, proponi, proponiMappatura,
@@ -39,7 +39,8 @@ export function ImportaBanca() {
   const testata = (titolo: string, indietro: () => void) => (
     <header className="testata-chiara" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <button type="button" className="icona-btn" aria-label="Indietro" onClick={indietro}><Icona nome="sx" /></button>
-      <h1 style={{ fontSize: 20 }}>{titolo}</h1>
+      <h1 style={{ fontSize: 20, flex: 1 }}>{titolo}</h1>
+      <Info a="banca" />
     </header>
   );
 

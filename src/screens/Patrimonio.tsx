@@ -6,7 +6,8 @@ import { contoEconomico, euro, euroVisibile, MESI_BREVI, nelPeriodo, saldoConto 
 import {
   andamento, attive, COLORI_CLASSI, NOMI_CLASSI, oggiIso, piano as pianoRate, ratePagate, residuo, riepilogo, valore, valorePrudente, type ClasseRiepilogo,
 } from '../data/patrimonio';
-import { Icona, TestataChiara, toast, useRotta, vai } from '../ui/comuni';
+import { INFO_PER_TITOLO } from '../data/istruzioni';
+import { Icona, Info, TestataChiara, toast, useRotta, vai } from '../ui/comuni';
 import { StatoConti } from './Altro';
 import { leggiTabella } from '../importa/leggiFile';
 import { abbinaTitoli, conValore, riconosciValori, type FileValori, type Proposta } from '../importa/valori';
@@ -24,6 +25,7 @@ function Testata({ titolo, indietro }: { titolo: string; indietro: () => void })
     <header className="testata-chiara" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
       <button type="button" className="icona-btn" aria-label="Indietro" onClick={indietro}><Icona nome="sx" /></button>
       <h1 style={{ fontSize: 20, flex: 1 }}>{titolo}</h1>
+      <Info a={INFO_PER_TITOLO[titolo]} />
     </header>
   );
 }
@@ -137,7 +139,7 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
         <ComposizionePatrimonio />
 
         <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <b style={{ fontSize: 14 }}>Quanto puoi usare</b>
+          <b style={{ fontSize: 14, display: 'flex', alignItems: 'center' }}>Quanto puoi usare<Info a="patrimonio/usare" piccola /></b>
           {[['Liquidità di emergenza', r.liquidita, 'conti correnti e contanti, meno le carte'], ['Disponibilità', r.disponibilita, '+ conti deposito e investimenti svincolabili']].map(([t, v, sotto]) => (
             <div key={t as string}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}><span>{t}</span><b className="num">{euro(v as number)}</b></div>
@@ -154,9 +156,10 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
           <button type="button" className="btn" onClick={() => vai('altro/valori')}>Aggiorna da file</button>
           <button type="button" className="btn" onClick={() => vai('altro/posizione')}>Nuova posizione</button>
         </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}><Info a="patrimonio/aggiorna" piccola etichetta="Istruzioni: aggiorna valori" /></div>
 
         <section className="sezione" style={{ gap: 6 }}>
-          <div className="sezione-titolo"><h2>Liquidità e conti</h2><span className="small num">{euro(totConti)}</span></div>
+          <div className="sezione-titolo"><h2 style={{ display: 'flex', alignItems: 'center' }}>Liquidità e conti<Info a="patrimonio/conti" piccola /></h2><span className="small num">{euro(totConti)}</span></div>
           <div className="scheda">
             {gruppiConti.map((g) => (
               <Gruppo key={g.titolo} titolo={g.titolo} sotto={g.conti.length === 1 ? g.conti[0].nome : `${g.conti.length} conti`} valore={g.tot}>
@@ -180,7 +183,7 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
           const sottogruppi = g.titolo === 'Investimenti' ? perTipo(lista) : g.titolo === 'Start-up' ? perStato(lista) : null;
           return (
             <section key={g.titolo} className="sezione" style={{ gap: 6 }}>
-              <div className="sezione-titolo"><h2>{g.titolo}</h2><span className="small num">{euro(tot)}{cap > 0 && g.titolo !== 'Immobiliare' ? ` · ${val - cap >= 0 ? '+' : '−'}${euro(Math.abs(val - cap))}` : ''}</span></div>
+              <div className="sezione-titolo"><h2 style={{ display: 'flex', alignItems: 'center' }}>{g.titolo}<Info a={({ Investimenti: 'patrimonio/investimenti', 'Start-up': 'patrimonio/startup', Previdenza: 'patrimonio/previdenza', Immobiliare: 'patrimonio/previdenza' } as Record<string, string>)[g.titolo] ?? (g.classi.includes('debito') ? 'patrimonio/debiti' : undefined)} piccola /></h2><span className="small num">{euro(tot)}{cap > 0 && g.titolo !== 'Immobiliare' ? ` · ${val - cap >= 0 ? '+' : '−'}${euro(Math.abs(val - cap))}` : ''}</span></div>
               <div className="scheda">
                 {sottogruppi
                   ? sottogruppi.map((sg) => {
@@ -320,6 +323,7 @@ export function SchedaPosizione() {
       <header className="testata-chiara" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <button type="button" className="icona-btn" aria-label="Indietro" onClick={indietro}><Icona nome="sx" /></button>
         <h1 style={{ fontSize: 20, flex: 1 }}>{es ? es.nome : 'Nuova posizione'}</h1>
+        <Info a={es?.classe === 'startup' ? 'patrimonio/startup' : es?.classe === 'debito' ? 'patrimonio/debiti' : 'patrimonio/netto'} />
         {es && <button type="button" className="icona-btn" aria-label="Elimina" onClick={elimina} style={{ color: 'var(--bad-text)' }}><Icona nome="cestino" /></button>}
       </header>
       <main className="pagina">

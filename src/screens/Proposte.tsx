@@ -1,5 +1,6 @@
 // Spese proposte dalle email (bollette, avvisi di addebito): le scrive nel foglio personale lo script di Gmail.
 // Qui si confermano (diventano movimenti, nella contabilità Personale o di Famiglia) o si scartano.
+import { Info } from '../ui/comuni';
 import { useState } from 'react';
 import { storeFamiglia, storePersonale, useStatoDi, type Stato } from '../data/store';
 import { dataBreve, euro, oggi } from '../data/calc';
@@ -150,7 +151,7 @@ function SchedaProposta({ p }: { p: Proposta }) {
         <label className="campo">Importo<input inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} placeholder="0,00" /></label>
         <label className="campo">Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
       </div>
-      <label className="campo">{contab === 'famiglia' ? 'Pagata con' : 'Conto'}
+      <label className="campo"><span style={{ display: 'flex', alignItems: 'center' }}>{contab === 'famiglia' ? 'Pagata con' : 'Conto'}{contab === 'famiglia' && <Info a="email/famiglia" piccola etichetta="Istruzioni: pagata da me" />}</span>
         <select value={contoId} onChange={(e) => setContoId(e.target.value)}>
           <option value="">Scegli…</option>
           {contab === 'famiglia' ? (
@@ -171,7 +172,7 @@ function SchedaProposta({ p }: { p: Proposta }) {
       <label className="campo">Descrizione<input value={descrizione} onChange={(e) => setDescrizione(e.target.value)} /></label>
       {simili.length > 0 && (
         <div className="avviso-famiglia small" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <b>Forse è già nella Famiglia:</b>
+          <b style={{ display: 'flex', alignItems: 'center' }}>Forse è già nella Famiglia:<Info a="email/doppione" piccola /></b>
           {simili.map((m) => (
             <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between' }}>
               <span>{m.descrizione || 'Spesa'} · {euro(m.importo)} · {dataBreve(m.data)}{autoreDi(m) ? ` · registrata da ${autoreDi(m)}` : ''}</span>

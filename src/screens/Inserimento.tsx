@@ -1,3 +1,4 @@
+import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { contabilitaAttiva, useContabilita, useStatoDi } from '../data/store';
 import { contiFamiglia } from '../data/famiglia';
@@ -115,7 +116,10 @@ export function Inserimento({ id }: { id?: string | null }) {
       <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(8px + env(safe-area-inset-top, 0px)) 12px 0 8px' }}>
         <button type="button" className="icona-btn" aria-label="Chiudi" onClick={() => (history.length > 1 ? history.back() : vai('home'))}><Icona nome="chiudi" /></button>
         <b style={{ fontSize: 15 }}>{esistente ? 'Modifica movimento' : 'Nuovo movimento'} · {contab === 'famiglia' ? 'Famiglia' : 'Personale'}</b>
-        {esistente ? <button type="button" className="icona-btn" aria-label="Elimina" onClick={elimina} style={{ color: 'var(--bad-text)' }}><Icona nome="cestino" /></button> : <span style={{ width: 44 }} />}
+        <div style={{ display: 'flex' }}>
+          <Info a="movimenti/inserire" />
+          {esistente && <button type="button" className="icona-btn" aria-label="Elimina" onClick={elimina} style={{ color: 'var(--bad-text)' }}><Icona nome="cestino" /></button>}
+        </div>
       </header>
 
       <main className="pagina" style={{ paddingBottom: 0, gap: 14 }}>
@@ -147,9 +151,12 @@ export function Inserimento({ id }: { id?: string | null }) {
               </select>
             </label>
             {contab === 'personale' && (
-              <div className="chips" role="group" aria-label="Causale">
-                {CAUSALI.map((c) => <button key={c.v} type="button" className="chip" aria-pressed={causale === c.v} onClick={() => setCausale(c.v)}>{c.t}</button>)}
-              </div>
+              <>
+                <div className="small muted" style={{ display: 'flex', alignItems: 'center' }}>Causale<Info a="movimenti/giroconto" piccola /></div>
+                <div className="chips" role="group" aria-label="Causale">
+                  {CAUSALI.map((c) => <button key={c.v} type="button" className="chip" aria-pressed={causale === c.v} onClick={() => setCausale(c.v)}>{c.t}</button>)}
+                </div>
+              </>
             )}
             {conFamiglia && causale === 'contributo_famiglia' && (
               <label className="campo">Arriva sul conto della Famiglia
@@ -198,6 +205,7 @@ export function Inserimento({ id }: { id?: string | null }) {
             </div>
             {comune && (
               <div className="avviso-famiglia">
+                <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '-6px -6px -10px 0' }}><Info a="movimenti/comune" piccola etichetta="Istruzioni: spesa comune" /></div>
                 <div>Non conta come spesa personale: resta un credito verso la Famiglia fino al rimborso (o finché non la lasci come contributo).{conFamiglia ? ' Entra in automatico anche nella contabilità di Famiglia.' : ''}</div>
                 <div className="chips">
                   {[1, 0.5].map((q) => <button key={q} type="button" className="chip" aria-pressed={quota === q} onClick={() => setQuota(q)}>{q * 100}%</button>)}
@@ -215,7 +223,7 @@ export function Inserimento({ id }: { id?: string | null }) {
                 )}
               </div>
             )}
-            {rettifica && <div className="small muted">Rettifica: l'importo riduce la spesa di questa categoria (rimborsi, resi, ammanchi recuperati).</div>}
+            {rettifica && <div className="small muted" style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Info a="movimenti/rettifica" piccola etichetta="Istruzioni: rettifica" /><span>Rettifica: l'importo riduce la spesa di questa categoria (rimborsi, resi, ammanchi recuperati).</span></div>}
           </>
         )}
 

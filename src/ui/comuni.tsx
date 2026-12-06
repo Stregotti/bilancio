@@ -1,3 +1,4 @@
+import { INFO_PER_TITOLO } from '../data/istruzioni';
 import { useEffect, useState, type ReactNode } from 'react';
 import type { StatoBudget } from '../data/calc';
 import { cambiaContabilita, storeFamiglia, useContabilita } from '../data/store';
@@ -38,6 +39,7 @@ const P: Record<string, ReactNode> = {
   nota: <><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 13h7M9 17h5" /></>,
   puntina: <><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z" /><path d="M12 14v7" /></>,
   occhio: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></>,
   occhioChiuso: <><path d="M3 3l18 18M10.6 5.1A10 10 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-3.2 4.2M6.6 6.6C3.7 8.5 2 12 2 12s3.5 7 10 7a9.7 9.7 0 005.4-1.6" /><path d="M9.9 9.9a3 3 0 004.2 4.2" /></>,
   lucchetto: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 018 0v4" /></>,
   impronta: <path d="M12 11v3a6 6 0 01-1 3.3M8 11a4 4 0 018 0v1.5M5 13.5V11a7 7 0 0112.6-4.2M19 11v2a10 10 0 01-.8 4M15.8 15a9.8 9.8 0 01-1.5 4.5M8.2 15.8A11 11 0 017 20" />,
@@ -76,10 +78,23 @@ export function Nav({ attiva, senzaPiu = false }: { attiva: string; senzaPiu?: b
   );
 }
 
-/** Report (grafici) e Altro: sempre in alto a destra. */
-export function AzioniTestata() {
+/** Icona (i): apre le Istruzioni al capitolo o alla scheda indicata («capitolo» o «capitolo/scheda»). */
+export function Info({ a, piccola = false, etichetta = 'Istruzioni' }: { a?: string; piccola?: boolean; etichetta?: string }) {
+  if (!a) return null;
+  const [c, s] = a.split('/');
+  return (
+    <button type="button" className={`icona-btn info${piccola ? ' piccola' : ''}`} aria-label={etichetta} title={etichetta}
+      onClick={(e) => { e.stopPropagation(); vai(`altro/istruzioni?c=${c}${s ? `&s=${s}` : ''}`); }}>
+      <Icona nome="info" size={piccola ? 18 : 22} />
+    </button>
+  );
+}
+
+/** Report (grafici), Altro e (i): sempre in alto a destra. */
+export function AzioniTestata({ info }: { info?: string }) {
   return (
     <div className="azioni-testata">
+      <Info a={info} />
       <button type="button" className="icona-btn" aria-label="Report" title="Report" onClick={() => vai('report')}><Icona nome="report" /></button>
       <button type="button" className="icona-btn" aria-label="Altro" title="Altro" onClick={() => vai('altro')}><Icona nome="altro" /></button>
     </div>
@@ -119,10 +134,10 @@ export function EtichettaContabilita() {
   );
 }
 
-export function TestataChiara({ titolo, children }: { titolo: string; children?: ReactNode }) {
+export function TestataChiara({ titolo, children, info }: { titolo: string; children?: ReactNode; info?: string }) {
   return (
     <header className="testata-chiara">
-      <div className="testata-riga"><h1 style={titolo.length > 14 ? { fontSize: 20, lineHeight: 1.1 } : undefined}>{titolo}</h1><EtichettaContabilita /><AzioniTestata /></div>
+      <div className="testata-riga"><h1 style={titolo.length > 14 ? { fontSize: 20, lineHeight: 1.1 } : undefined}>{titolo}</h1><EtichettaContabilita /><AzioniTestata info={info ?? INFO_PER_TITOLO[titolo]} /></div>
       {children}
     </header>
   );

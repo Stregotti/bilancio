@@ -8,7 +8,7 @@ import { contiFamiglia, debitiFamiglia, regolaDebito, type Debito } from '../dat
 import { collegaFamigliaCondivisa, famigliaImpostata } from '../data/sync';
 import { condividiFoglio, condivisoCon, pickerDisponibile, scegliFoglioCondiviso } from '../google/foglio';
 import { tokenValido } from '../google/auth';
-import { Icona, toast, vai } from '../ui/comuni';
+import { Icona, Info, toast, vai } from '../ui/comuni';
 
 /** Passa all'altra contabilità; la prima volta che si apre la Famiglia porta all'impostazione. */
 export function apriContabilita(n: 'personale' | 'famiglia') {
@@ -79,7 +79,8 @@ export function ImpostaFamiglia() {
     <>
       <header className="testata-chiara" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <button type="button" className="icona-btn" aria-label="Indietro" onClick={() => (history.length > 1 ? history.back() : vai('home'))}><Icona nome="sx" /></button>
-        <h1 style={{ fontSize: 20 }}>{prima ? 'Contabilità di Famiglia' : 'Componenti della Famiglia'}</h1>
+        <h1 style={{ fontSize: 20, flex: 1 }}>{prima ? 'Contabilità di Famiglia' : 'Componenti della Famiglia'}</h1>
+        <Info a="famiglia" />
       </header>
       {modo === 'scelta' ? (
         <main className="pagina">
@@ -136,7 +137,7 @@ function CondividiFamiglia() {
 
   return (
     <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
-      <b style={{ fontSize: 15 }}>Condividi con {altro?.nome || "l'altro componente"}</b>
+      <b style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>Condividi con {altro?.nome || "l'altro componente"}<Info a="famiglia/crea" piccola /></b>
       {!id || !tokenValido()
         ? <span className="small muted">Collega Google Drive e sincronizza almeno una volta: poi potrai condividere il foglio della Famiglia.</span>
         : (
@@ -188,6 +189,7 @@ function UnisciFamiglia() {
     <main className="pagina">
       {fase === 'scegli' && (
         <>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: -12 }}><Info a="famiglia/unisciti" piccola /></div>
           <p className="small muted" style={{ margin: 0 }}>Scegli il foglio "Bilancio — Famiglia" che ti è stato condiviso. L'app userà solo quel file: il resto del tuo Drive resta privato.</p>
           {!collegato
             ? <><div className="avviso-famiglia small">Prima collega il tuo Google Drive: la tua contabilità personale resta nel tuo Drive.</div><button type="button" className="btn pieno largo" onClick={() => vai('altro/drive')}>Collega Google Drive</button></>
@@ -236,7 +238,8 @@ export function RegolaConti() {
     <>
       <header className="testata-chiara" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <button type="button" className="icona-btn" aria-label="Indietro" onClick={indietro}><Icona nome="sx" /></button>
-        <h1 style={{ fontSize: 20 }}>Regola i conti</h1>
+        <h1 style={{ fontSize: 20, flex: 1 }}>Regola i conti</h1>
+        <Info a="famiglia/regola" />
       </header>
       <main className="pagina">
         {!famigliaImpostata() ? (

@@ -1,3 +1,4 @@
+import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { useContabilita, useStato, useStatoDi } from '../data/store';
 import { SceltaContabilita } from './Famiglia';
@@ -61,7 +62,7 @@ export function Home() {
             <button type="button" className="icona-btn" aria-label={nascoste ? 'Mostra le cifre' : 'Nascondi le cifre'} onClick={alternaCifre}>
               <Icona nome={nascoste ? 'occhioChiuso' : 'occhio'} size={22} />
             </button>
-            <AzioniTestata />
+            <AzioniTestata info="home" />
           </div>
         </div>
         <div className="periodo" style={{ marginLeft: -12, marginTop: -6 }}>
@@ -92,7 +93,7 @@ export function Home() {
           <div className="tessera">
             <div className="small" style={{ opacity: 0.9 }}>{famiglia ? 'Avanzo' : 'Risparmio'}</div>
             <div className="v num">{euro(ce.risparmio)}</div>
-            <div className="small" style={{ opacity: 0.85 }}>{tasso !== null ? `${tasso}% delle entrate${famiglia ? '' : ` · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%`}` : 'stipendio non ancora arrivato'}</div>
+            <div className="small" style={{ opacity: 0.85 }}>{tasso !== null ? `${tasso}% delle entrate${famiglia ? '' : ` · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%`}` : famiglia ? 'giroconti non ancora arrivati' : 'stipendio non ancora arrivato'}</div>
           </div>
         </div>
       </header>
@@ -103,7 +104,7 @@ export function Home() {
         <ScadenzeHome />
         {daFare.length > 0 && (
           <section className="sezione">
-            <h2>Da fare</h2>
+            <h2 style={{ display: 'flex', alignItems: 'center' }}>Da fare<Info a="home/dafare" piccola /></h2>
             <div className="scheda">
               {daFare.map((d) => (
                 <div className="riga" key={d.titolo}>

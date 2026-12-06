@@ -177,3 +177,8 @@ h2 { margin: 0; font-size: 15px; font-weight: 700; }
 .menu-contab button[aria-checked="true"] { background: var(--bg); }
 .pallino-contab { width: 12px; height: 12px; border-radius: 6px; background: var(--accent); }
 .pallino-contab.famiglia { background: var(--famiglia); }
+
+.icona-btn.info { color: var(--muted); }
+.icona-btn.info.piccola { width: 32px; height: 32px; min-width: 32px; padding: 0; vertical-align: middle; }
+.testata .icona-btn.info { color: inherit; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

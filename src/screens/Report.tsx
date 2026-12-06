@@ -5,7 +5,7 @@ import { useStato } from '../data/store';
 import {
   budgetVoce, contoEconomico, euro, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi, periodo, periodoDi, statoBudget, MESI_BREVI,
 } from '../data/calc';
-import { BarraBudget, Icona, Selettore, TestataChiara, classeStato, vai } from '../ui/comuni';
+import { BarraBudget, Icona, Info, Selettore, TestataChiara, classeStato, vai } from '../ui/comuni';
 import { useContabilita } from '../data/store';
 import { CashFlowVista } from './CashFlow';
 import { StoricoVista } from './Storico';
@@ -162,7 +162,7 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
         </section>
       ) : (
       <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="small muted" style={{ fontSize: 13 }}>{titolo}</div>
+        <div className="small muted" style={{ fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>{titolo}<Info a="bilancio/voci" piccola etichetta="Istruzioni: contributi Famiglia e risparmio netto" /></div>
         {riga('Entrate', `+${euro(ce.entrate)}`, { color: 'var(--ok)' })}
         {riga(famiglia ? 'Spese' : 'Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
         {!famiglia && riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
@@ -186,7 +186,7 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
         )}
 
       <section className="sezione">
-        <div className="sezione-titolo"><h2>{conBudget ? 'Budget vs consuntivo' : 'Spese per categoria'}</h2><span className="small muted">tocca per il dettaglio</span></div>
+        <div className="sezione-titolo"><h2 style={{ display: 'flex', alignItems: 'center' }}>{conBudget ? 'Budget vs consuntivo' : 'Spese per categoria'}<Info a={conBudget ? 'budget/budget' : 'bilancio/nonspesa'} piccola /></h2><span className="small muted">tocca per il dettaglio</span></div>
         <div className="scheda" style={{ padding: '4px 14px' }}>
           {macro.length === 0 && <div className="vuoto">Nessuna spesa né budget in questo intervallo.</div>}
           {macro.map(({ m, speso, budget, subs }) => {

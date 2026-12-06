@@ -1,3 +1,4 @@
+import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { cifra } from '../data/privacy';
 import { nuovoId, store, useStato } from '../data/store';
@@ -152,12 +153,13 @@ export function CashFlowVista() {
 
       {tabella('Entrate', cf.entrate, true, libere.entrate)}
       {tabella('Uscite', cf.uscite, false, libere.uscite)}
-      <p className="small muted" style={{ margin: 0 }}>Tocca una voce per cambiare l'importo base del mese o aggiungere una partita straordinaria (es. un premio assicurativo), con data facoltativa.</p>
+      <p className="small muted" style={{ margin: 0 }}><Info a="budget/cashflow" piccola etichetta="Istruzioni: cash flow e cassa prevista" /> Tocca una voce per cambiare l'importo base del mese o aggiungere una partita straordinaria (es. un premio assicurativo), con data facoltativa.</p>
       <div className="due">
         <button type="button" className="btn bordo" onClick={() => copiaDa('previsto')}>Copia previsto del periodo prima</button>
         <button type="button" className="btn bordo" onClick={() => copiaDa('consuntivo')}>Previsto = effettivo del periodo prima</button>
         <button type="button" className="btn bordo" style={{ gridColumn: "1 / -1" }} onClick={daRunRate}>Uscite previste = media 12 mesi</button>
       </div>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}><Info a="budget/scorciatoie" piccola etichetta="Istruzioni: scorciatoie delle previsioni" /></div>
     </>
   );
 }

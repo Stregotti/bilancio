@@ -5,7 +5,7 @@ import type { CollegamentoNota, Nota } from '../data/types';
 import { oggi } from '../data/calc';
 import { etichettaCollegamento, noteAttive, noteDi } from '../data/note';
 export { etichettaCollegamento, noteAttive, noteDi };
-import { Icona, toast, useRotta, vai } from '../ui/comuni';
+import { Icona, Info, toast, useRotta, vai } from '../ui/comuni';
 
 const NOMI: Record<CollegamentoNota, string> = { nessuno: 'Nessuno', periodo: 'Mese', conto: 'Conto', categoria: 'Categoria', movimento: 'Movimento' };
 const apriNota = (id: string) => vai(`altro/nota-scheda?id=${id}`);
@@ -117,6 +117,7 @@ export function SchedaNota() {
       <header className="testata-chiara" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <button type="button" className="icona-btn" aria-label="Indietro" onClick={indietro}><Icona nome="sx" /></button>
         <h1 style={{ fontSize: 20, flex: 1 }}>{esistente ? 'Nota' : 'Nuova nota'}</h1>
+        <Info a="altro/nota" />
         {esistente && <button type="button" className="icona-btn" aria-label="Elimina" onClick={elimina} style={{ color: 'var(--bad-text)' }}><Icona nome="cestino" /></button>}
       </header>
       <main className="pagina">

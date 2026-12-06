@@ -1,3 +1,4 @@
+import { Info } from '../ui/comuni';
 import { useState } from 'react';
 import { nuovoId, store, useStato } from '../data/store';
 import type { Ricorrente, TipoMovimento } from '../data/types';
@@ -101,6 +102,7 @@ function FormRicorrente({ r: iniziale, chiudi }: { r: Ricorrente; chiudi: () => 
           </select>
         </label>
       )}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: -12 }}><Info a="altro/ricorrenti" piccola etichetta="Istruzioni: ricorrenti automatiche" /></div>
       <button type="button" className="interruttore" aria-pressed={r.automatica} onClick={() => set({ automatica: !r.automatica })}><span className="traccia" />{r.automatica ? 'Si registra da sola alla scadenza' : 'Arriva in Home da confermare'}</button>
       <p className="small muted" style={{ margin: 0 }}>Consiglio: automatica per gli importi fissi (mutuo, abbonamenti), da confermare per quelli che cambiano (bollette).</p>
       <button type="button" className="btn pieno largo" onClick={salva}>Salva</button>

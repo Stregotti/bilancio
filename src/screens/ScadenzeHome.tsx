@@ -1,3 +1,4 @@
+import { Info } from '../ui/comuni';
 import { useState } from 'react';
 import { useStato } from '../data/store';
 import { dataBreve, euro } from '../data/calc';
@@ -17,7 +18,7 @@ export function ScadenzeHome() {
 
   return (
     <section className="sezione">
-      <h2>Da registrare</h2>
+      <h2 style={{ display: 'flex', alignItems: 'center' }}>Da registrare<Info a="home/dafare" piccola /></h2>
       <div className="scheda">
         {addebiti.map((a) => (
           <div className="riga" key={a.id} style={{ flexWrap: 'wrap' }}>

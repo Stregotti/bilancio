@@ -1,3 +1,4 @@
+import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { store, useStato } from '../data/store';
 import { arrotondaProposta, budgetVoce, euro, giornoInizioPml, idBudget, macroDiSpesa, oggi, periodoDi, runRate } from '../data/calc';
@@ -37,7 +38,7 @@ export function RunRateVista() {
 
   return (
     <section className="sezione" style={{ gap: 6 }}>
-      <div className="sezione-titolo"><h2>Run rate</h2><span className="small muted">{rr.mesi === 1 ? "media dell'ultimo mese" : `media degli ultimi ${rr.mesi} mesi`}</span></div>
+      <div className="sezione-titolo"><h2 style={{ display: 'flex', alignItems: 'center' }}>Run rate<Info a="budget/runrate" piccola /></h2><span className="small muted">{rr.mesi === 1 ? "media dell'ultimo mese" : `media degli ultimi ${rr.mesi} mesi`}</span></div>
       <div style={{ ...griglia, fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.4 }} className="muted">
         <span>Spese al mese</span><span style={{ textAlign: 'right' }}>Media</span><span style={{ textAlign: 'right' }}>Budget</span><span style={{ textAlign: 'right' }}>Scarto</span>
       </div>
@@ -154,7 +155,7 @@ function ProposteBudget({ rr, chiudi }: { rr: ReturnType<typeof runRate>; chiudi
 
   return (
     <div className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <b style={{ fontSize: 14 }}>Proposta di budget mensile</b>
+      <b style={{ fontSize: 14, display: 'flex', alignItems: 'center' }}>Proposta di budget mensile<Info a="budget/proposta" piccola /></b>
       <div className="segmenti" role="group" aria-label="Periodo da aggiornare">
         <button type="button" aria-pressed={target === 'resto'} onClick={() => setTarget('resto')}>Resto del {corrente.anno}</button>
         <button type="button" aria-pressed={target === 'prossimo'} onClick={() => setTarget('prossimo')}>Tutto il {corrente.anno + 1}</button>

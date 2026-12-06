@@ -14,7 +14,9 @@ import type { Budget, Conto, TipoConto } from '../data/types';
 import { creditoFamiglia, euro, idBudget, macroDiSpesa, oggi, saldoConto } from '../data/calc';
 import { COLORI_CONTO } from '../data/defaults';
 import { datiEsempio } from '../data/esempio';
-import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
+import { INFO_PER_TITOLO } from '../data/istruzioni';
+import { Istruzioni } from './Istruzioni';
+import { Icona, Info, TestataChiara, toast, vai } from '../ui/comuni';
 import { PaginaDrive } from './Drive';
 import { EditorCategorie } from './Categorie';
 import { ElencoRicorrenti } from './Ricorrenti';
@@ -46,6 +48,7 @@ function Iniziali({ c }: { c: Conto }) {
 }
 
 export function Altro({ sezione }: { sezione?: string }) {
+  if (sezione === 'istruzioni') return <Istruzioni />;
   if (sezione === 'conti') return <Conti />;
   if (sezione === 'budget') return <BudgetEditor />;
   if (sezione === 'impostazioni') return <Impostazioni />;
@@ -132,6 +135,7 @@ export function StatoConti() {
 function MenuAltro() {
   const s = useStato();
   const menu: [string, string, string][] = [
+    ['Istruzioni', "Come funziona l'app, per ambito d'uso", 'altro/istruzioni'],
     ['Importa dalla banca', 'Movimenti da file Excel o CSV della banca', 'altro/importa'],
     ['Nota integrativa', 'Istruzioni, criteri, note collegate', 'altro/nota'],
     ['Definizione budget', 'Per macro e sottocategoria, anche mese per mese', 'altro/budget'],
@@ -168,7 +172,8 @@ function Sottopagina({ titolo, children }: { titolo: string; children: ReactNode
     <>
       <header className="testata-chiara" style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <button type="button" className="icona-btn" aria-label="Indietro" onClick={() => vai('altro')}><Icona nome="sx" /></button>
-        <h1 style={{ fontSize: 20 }}>{titolo}</h1>
+        <h1 style={{ fontSize: 20, flex: 1 }}>{titolo}</h1>
+        <Info a={INFO_PER_TITOLO[titolo] ?? (titolo.startsWith('Modifica') || titolo === 'Nuovo conto' ? 'altro/conti' : undefined)} />
       </header>
       <main className="pagina">{children}</main>
     </>
@@ -233,6 +238,7 @@ function FormConto({ conto, chiudi }: { conto: Conto; chiudi: () => void }) {
             </select>
           </label>
           <div className="due">
+            <div className="small muted" style={{ display: 'flex', alignItems: 'center', gridColumn: '1 / -1' }}>Carta di credito<Info a="altro/conti" piccola etichetta="Istruzioni: chiusura e addebito carte" /></div>
             <label className="campo">Chiusura estratto (giorno)<input type="number" min={1} max={31} value={c.giornoChiusura ?? ''} onChange={(e) => set({ giornoChiusura: num(e.target.value) })} placeholder="31 = fine mese" /></label>
             <label className="campo">Addebito (giorno)<input type="number" min={1} max={31} value={c.giornoAddebito ?? ''} onChange={(e) => set({ giornoAddebito: num(e.target.value) })} /></label>
           </div>
@@ -364,6 +370,7 @@ function Impostazioni() {
   const imp = s.impostazioni;
   return (
     <Sottopagina titolo="Impostazioni">
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: -12 }}><Info a="altro/impostazioni" piccola etichetta="Istruzioni: giorno di inizio periodo" /></div>
       <label className="campo">Giorno di inizio periodo (accredito stipendio)
         <input type="number" min={1} max={31} value={imp.giornoInizioPeriodo} onChange={(e) => store.salvaImpostazioni({ giornoInizioPeriodo: Math.min(31, Math.max(1, Number(e.target.value) || 1)) })} />
       </label>
