@@ -145,16 +145,44 @@ export const idBudget = (anno: number, livello: 'macro' | 'sotto', chiave: strin
 export function budgetVoce(budget: Budget[], categorie: Categoria[], anno: number, livello: 'macro' | 'sotto', chiave: string, mesi: number[]): number | null {
   const somma = (b: Budget) => mesi.reduce((t, i) => t + (b.mensile[i] ?? 0), 0);
   const proprio = budget.find((b) => b.id === idBudget(anno, livello, chiave));
-  if (proprio && proprio.mensile.some((v) => v > 0)) return somma(proprio);
-  if (livello === 'sotto') return null;
-  // Macro senza budget proprio: somma delle sue sottocategorie.
-  const subs = categorie.filter((c) => c.tipo === 'spesa' && c.macro === chiave);
-  let tot = 0, trovato = false;
-  for (const c of subs) {
+  const haProprio = !!proprio && proprio.mensile.some((v) => v > 0);
+  if (livello === 'sotto') return haProprio ? somma(proprio!) : null;
+  // Macro: mese per mese il maggiore tra il budget proprio e la somma delle sottocategorie
+  // (se il proprio è più alto, la differenza copre le voci senza budget o fa da cuscinetto).
+  const voci = sommaVociBudget(budget, categorie, anno, chiave);
+  if (!haProprio && !voci) return null;
+  return mesi.reduce((t, i) => t + Math.max(haProprio ? proprio!.mensile[i] ?? 0 : 0, voci?.[i] ?? 0), 0);
+}
+
+/** Somma mese per mese dei budget delle sottocategorie di una macro (null se nessuna ha budget). */
+export function sommaVociBudget(budget: Budget[], categorie: Categoria[], anno: number, macro: string): number[] | null {
+  const tot = Array(12).fill(0);
+  let trovato = false;
+  for (const c of categorie.filter((x) => x.tipo === 'spesa' && x.macro === macro)) {
     const b = budget.find((x) => x.id === idBudget(anno, 'sotto', c.id));
-    if (b && b.mensile.some((v) => v > 0)) { tot += somma(b); trovato = true; }
+    if (b && b.mensile.some((v) => v > 0)) { b.mensile.forEach((v, i) => { tot[i] += v ?? 0; }); trovato = true; }
   }
   return trovato ? tot : null;
+}
+
+/** Budget di un mese ripartito per voce di Cash Flow: sottocategorie sulla loro voce, il resto della macro sulla voce prevalente. */
+export function budgetPerVoce(budget: Budget[], categorie: Categoria[], anno: number, mese: number): Map<string, number> {
+  const out = new Map<string, number>();
+  const add = (v: string, x: number) => { if (x > 0) out.set(v, (out.get(v) ?? 0) + x); };
+  for (const m of macroDiSpesa(categorie)) {
+    const subs = categorie.filter((c) => c.tipo === 'spesa' && c.macro === m);
+    const voceDi = (c: Categoria) => c.voceCashFlow || 'Altre spese';
+    let somma = 0;
+    for (const c of subs) { const b = budgetVoce(budget, categorie, anno, 'sotto', c.id, [mese]) ?? 0; somma += b; add(voceDi(c), b); }
+    const resto = (budgetVoce(budget, categorie, anno, 'macro', m, [mese]) ?? 0) - somma;
+    if (resto > 0.005 && subs.length) {
+      const conta = new Map<string, number>();
+      subs.filter((c) => c.attiva).forEach((c) => conta.set(voceDi(c), (conta.get(voceDi(c)) ?? 0) + 1));
+      const prevalente = [...conta.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? voceDi(subs[0]);
+      add(prevalente, resto);
+    }
+  }
+  return out;
 }
 
 export type StatoBudget = 'ok' | 'attenzione' | 'oltre';
