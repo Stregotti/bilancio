@@ -141,7 +141,8 @@ export const ISTRUZIONI: Capitolo[] = [
         'Speso rispetto al budget del periodo, voce per voce: verde sotto il 90%, giallo 90–100%, rosso oltre. Tocca una voce per il dettaglio.',
       ] },
       { id: 'definizione', titolo: 'Definire il budget', righe: [
-        '**Altro → Definizione budget** o il link **Modifica il budget**: importi per macro o sottocategoria, uguali per tutti i mesi oppure mese per mese.',
+        '**Altro → Definizione budget**, il link **Modifica il budget** o, nella scheda Budget, **modifica** accanto alla singola voce: importi per macro o sottocategoria, uguali per tutti i mesi oppure mese per mese.',
+        'La macro-categoria vale almeno la somma delle sue voci: se la imposti più bassa, al salvataggio sale alla somma. Se è più alta, la differenza copre le voci senza budget o fa da cuscinetto.',
       ] },
       { id: 'runrate', titolo: 'Run rate', righe: [
         'La spesa media mensile degli ultimi 12 mesi chiusi, confrontata con il budget medio mensile; rosso se spendi oltre il 10% in più.',
@@ -156,6 +157,7 @@ export const ISTRUZIONI: Capitolo[] = [
       ] },
       { id: 'scorciatoie', titolo: 'Scorciatoie delle previsioni', righe: [
         '**Previsto = previsto del periodo prima**, **= effettivo del periodo prima**, **Uscite previste = media 12 mesi**.',
+        "**Uscite previste = budget** per il periodo, oppure **Tutto l'anno dal budget** (es. a inizio anno); poi si aggiusta a mano con le spese previste e impreviste. Entrate, contributi e partite straordinarie non cambiano.",
         'Su una singola voce di uscita: **Usa la media**.',
       ] },
     ],

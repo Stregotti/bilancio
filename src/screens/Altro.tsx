@@ -16,7 +16,7 @@ import { COLORI_CONTO } from '../data/defaults';
 import { datiEsempio } from '../data/esempio';
 import { INFO_PER_TITOLO } from '../data/istruzioni';
 import { Istruzioni } from './Istruzioni';
-import { Icona, Info, TestataChiara, toast, vai } from '../ui/comuni';
+import { useRotta, Icona, Info, TestataChiara, toast, vai } from '../ui/comuni';
 import { PaginaDrive } from './Drive';
 import { EditorCategorie } from './Categorie';
 import { ElencoRicorrenti } from './Ricorrenti';
@@ -283,9 +283,15 @@ function FormConto({ conto, chiudi }: { conto: Conto; chiudi: () => void }) {
 const MESI_B = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
 function BudgetEditor() {
   const s = useStato();
-  const [anno, setAnno] = useState(new Date().getFullYear());
+  const { parametri } = useRotta();
+  const annoRichiesto = Number(parametri.get('anno')) || new Date().getFullYear();
+  const voceRichiesta = parametri.get('voce'); // 'macro|Casa' oppure 'sotto|<id categoria>'
+  const [anno, setAnno] = useState(annoRichiesto);
   const [bozza, setBozza] = useState<Record<string, number[]>>({});
-  const [aperta, setAperta] = useState<string | null>(null);
+  const [aperta, setAperta] = useState<string | null>(voceRichiesta ? `${annoRichiesto}|${voceRichiesta}` : null);
+  useEffect(() => {
+    if (voceRichiesta) setTimeout(() => document.getElementById(`bud-${annoRichiesto}|${voceRichiesta}`)?.scrollIntoView({ block: 'center' }), 60);
+  }, [voceRichiesta, annoRichiesto]);
   const salvato = (id: string) => s.budget.find((b) => b.id === id)?.mensile ?? Array(12).fill(0);
   const mesi = (id: string) => bozza[id] ?? salvato(id);
   const num = (t: string) => Math.max(0, Math.round((Number(t.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100);
@@ -293,13 +299,31 @@ function BudgetEditor() {
   const imposta = (id: string, v: number[]) => setBozza({ ...bozza, [id]: v });
 
   async function salva() {
-    const voci: Budget[] = Object.entries(bozza).map(([id, mensile]) => {
+    const finale = { ...bozza };
+    // Una macro con budget proprio più basso della somma delle sue voci viene alzata alla somma, mese per mese.
+    const alzate: string[] = [];
+    const anni = [...new Set(Object.keys(finale).map((id) => Number(id.split('|')[0])))];
+    for (const a of anni) for (const m of macroDiSpesa(s.categorie)) {
+      const idM = idBudget(a, 'macro', m);
+      const proprio = finale[idM] ?? s.budget.find((b) => b.id === idM)?.mensile;
+      if (!proprio || !proprio.some((v) => v > 0)) continue;
+      const voci = Array(12).fill(0);
+      for (const c of s.categorie.filter((x) => x.tipo === 'spesa' && x.macro === m)) {
+        const v = finale[idBudget(a, 'sotto', c.id)] ?? s.budget.find((b) => b.id === idBudget(a, 'sotto', c.id))?.mensile;
+        v?.forEach((x, i) => { voci[i] += x ?? 0; });
+      }
+      if (voci.some((x, i) => x > (proprio[i] ?? 0) + 0.005)) {
+        finale[idM] = proprio.map((x, i) => Math.max(x ?? 0, Math.round(voci[i] * 100) / 100));
+        alzate.push(m);
+      }
+    }
+    const voci: Budget[] = Object.entries(finale).map(([id, mensile]) => {
       const [a, livello, chiave] = id.split('|');
       return { id, anno: Number(a), livello: livello as 'macro' | 'sotto', chiave, mensile };
     });
     await store.salvaBudget(voci);
     setBozza({});
-    toast('Budget salvato');
+    toast(alzate.length ? `Budget salvato · ${alzate.join(', ')} alzat${alzate.length === 1 ? 'a' : 'e'} alla somma delle voci` : 'Budget salvato');
   }
 
   const riga = (livello: 'macro' | 'sotto', chiave: string, nome: string) => {
@@ -307,7 +331,7 @@ function BudgetEditor() {
     const v = mesi(id);
     const variabile = !uguali(v);
     return (
-      <div key={id} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: livello === 'sotto' ? 10 : 0 }}>
+      <div key={id} id={`bud-${id}`} style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingLeft: livello === 'sotto' ? 10 : 0, scrollMarginTop: 80, ...(voceRichiesta && id === `${annoRichiesto}|${voceRichiesta}` ? { background: 'var(--accent-soft)', borderRadius: 8, padding: 6 } : {}) }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: livello === 'macro' ? 15 : 14 }}>
           <span style={{ flex: 1, fontWeight: livello === 'macro' ? 700 : 400 }}>{nome}</span>
           {variabile ? (
@@ -348,13 +372,23 @@ function BudgetEditor() {
           toast(`Budget ${anno - 1} copiato sul ${anno}`);
         }}>Parti dal budget {anno - 1}</button>
       )}
-      <p className="small muted" style={{ margin: 0, fontSize: 13 }}>Importi mensili. "mesi" permette importi diversi mese per mese (es. vacanze ad agosto). Una macro-categoria vuota vale la somma delle sue voci.</p>
-      {macroDiSpesa(s.categorie).map((m) => (
+      <p className="small muted" style={{ margin: 0, fontSize: 13 }}>Importi mensili. "mesi" permette importi diversi mese per mese (es. vacanze ad agosto). Una macro-categoria vuota vale la somma delle sue voci; se è più alta, la differenza copre le voci senza budget (o fa da cuscinetto); se è più bassa, al salvataggio sale alla somma.</p>
+      {macroDiSpesa(s.categorie).map((m) => {
+        const somma = (id: string) => mesi(id).reduce((t, x) => t + x, 0) / 12;
+        const proprio = somma(idBudget(anno, 'macro', m));
+        const voci = s.categorie.filter((c) => c.tipo === 'spesa' && c.macro === m).reduce((t, c) => t + somma(idBudget(anno, 'sotto', c.id)), 0);
+        return (
         <section className="scheda pad" key={m} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {riga('macro', m, m)}
+          {voci > 0 && (
+            <div className="small muted num" style={{ marginTop: -6 }}>
+              Voci: {euro(voci)}/mese{proprio > voci + 0.5 ? ` · ${euro(proprio - voci)} per le altre voci e il cuscinetto` : proprio > 0 && proprio < voci - 0.5 ? ' · al salvataggio la categoria sale alla somma' : ''}
+            </div>
+          )}
           {s.categorie.filter((c) => c.tipo === 'spesa' && c.attiva && c.macro === m).map((c) => riga('sotto', c.id, c.nome))}
         </section>
-      ))}
+        );
+      })}
       {Object.keys(bozza).length > 0 && (
         <div style={{ position: 'sticky', bottom: 'calc(84px + env(safe-area-inset-bottom, 0px))' }}>
           <button type="button" className="btn pieno largo" onClick={salva}>Salva budget</button>

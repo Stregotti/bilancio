@@ -211,11 +211,13 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
                 {aperta === m && (
                   <div style={{ padding: '0 0 12px 12px', display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '2px solid var(--accent-soft)', marginBottom: 10 }}>
                     {subs.length === 0 && <div className="small muted">Nessun dettaglio.</div>}
+                    {conBudget && <button type="button" className="link small" style={{ alignSelf: 'flex-start', minHeight: 36 }} onClick={() => vai(`altro/budget?anno=${anno}&voce=${encodeURIComponent(`macro|${m}`)}`)}>Modifica il budget di {m}</button>}
                     {subs.map((x) => (
                       <div key={x.nome} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
                         <span>{x.nome}{noteCat.has(x.id) && <button type="button" className="link" aria-label={`Note su ${x.nome}`} style={{ marginLeft: 6, verticalAlign: -3, color: 'var(--accent)' }} onClick={() => vai(noteCat.get(x.id)!.length === 1 ? `altro/nota-scheda?id=${noteCat.get(x.id)![0]}` : 'altro/nota')}><Icona nome="nota" size={15} /></button>}</span>
                         <span className="num"><span className="muted">{euro(x.speso)}{conBudget && x.budget !== null ? ` / ${euro(x.budget)}` : ''}</span>{' '}
                           {conBudget && x.budget ? <b className={`${classeStato(statoBudget(x.speso, x.budget))}-text`}>{Math.round((x.speso / x.budget) * 100)}%</b> : null}
+                          {conBudget && <button type="button" className="link" style={{ marginLeft: 6, minHeight: 32 }} aria-label={`Modifica il budget di ${x.nome}`} onClick={() => vai(`altro/budget?anno=${anno}&voce=${encodeURIComponent(`sotto|${x.id}`)}`)}>modifica</button>}
                         </span>
                       </div>
                     ))}

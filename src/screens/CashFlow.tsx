@@ -2,7 +2,7 @@ import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { cifra } from '../data/privacy';
 import { nuovoId, store, useStato } from '../data/store';
-import { andamentoCassa, arrotondaProposta, cashFlow, chiavePeriodo, dataBreve, euro, oggi, periodoDi, runRate, spostaPeriodo, type RigaCashFlow } from '../data/calc';
+import { andamentoCassa, arrotondaProposta, budgetPerVoce, periodo, VOCE_COMUNI, VOCE_CONTRIBUTI, cashFlow, chiavePeriodo, dataBreve, euro, oggi, periodoDi, runRate, spostaPeriodo, type RigaCashFlow } from '../data/calc';
 import type { Previsione } from '../data/types';
 import { Icona, toast } from '../ui/comuni';
 
@@ -19,6 +19,25 @@ export function CashFlowVista() {
   const chiave = chiavePeriodo(p);
   const futuro = p.inizio > oggiIso;
   const rr = useMemo(() => runRate(s.movimenti, s.categorie, s.conti, oggiIso, g), [s.movimenti, s.categorie, s.conti, g]);
+
+  // Uscite previste dal budget: questo periodo oppure tutti i periodi dell'anno (es. a inizio anno).
+  async function daBudget(tuttoAnno: boolean) {
+    const periodi = tuttoAnno ? Array.from({ length: 12 }, (_, i) => periodo(p.anno, i, g)) : [p];
+    const vociUscita = new Set(cf.uscite.map((r) => r.voce));
+    const nuove: Previsione[] = [];
+    for (const pp of periodi) {
+      const k = chiavePeriodo(pp);
+      const perVoce = budgetPerVoce(s.budget, s.categorie, pp.anno, pp.mese);
+      // Azzero le uscite base del periodo che il budget non copre più, tranne le voci senza categoria di spesa (es. contributi).
+      for (const x of s.previsioni.filter((x) => x.periodo === k && !x.straordinaria && vociUscita.has(x.voce) && !perVoce.has(x.voce) && x.voce !== VOCE_CONTRIBUTI && x.voce !== VOCE_COMUNI)) nuove.push({ ...x, importo: 0 });
+      perVoce.forEach((v, voce) => nuove.push({ id: `${k}|${voce}`, periodo: k, voce, importo: Math.round(v), nota: 'dal budget' }));
+    }
+    if (!nuove.some((x) => x.importo > 0)) return toast(`Nessun budget per il ${p.anno}: impostalo in Altro → Definizione budget`);
+    const testo = tuttoAnno ? `tutti i periodi del ${p.anno}` : 'questo periodo';
+    if (!confirm(`Impostare le uscite previste di ${testo} uguali al budget? Entrate, contributi e partite straordinarie restano.`)) return;
+    await store.salvaPrevisioni(nuove);
+    toast(tuttoAnno ? `Previsioni ${p.anno} impostate dal budget` : 'Uscite previste = budget');
+  }
 
   // Uscite: importo base = media degli ultimi 12 mesi (arrotondata). Entrate e straordinarie restano.
   async function daRunRate() {
@@ -158,6 +177,8 @@ export function CashFlowVista() {
         <button type="button" className="btn bordo" onClick={() => copiaDa('previsto')}>Copia previsto del periodo prima</button>
         <button type="button" className="btn bordo" onClick={() => copiaDa('consuntivo')}>Previsto = effettivo del periodo prima</button>
         <button type="button" className="btn bordo" style={{ gridColumn: "1 / -1" }} onClick={daRunRate}>Uscite previste = media 12 mesi</button>
+        <button type="button" className="btn bordo" onClick={() => daBudget(false)}>Uscite previste = budget</button>
+        <button type="button" className="btn bordo" onClick={() => daBudget(true)}>Tutto il {p.anno} dal budget</button>
       </div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: -6 }}><Info a="budget/scorciatoie" piccola etichetta="Istruzioni: scorciatoie delle previsioni" /></div>
     </>
