@@ -239,6 +239,8 @@ export const dataBreve = (iso: string) => { const d = daIso(iso); return `${d.ge
 // ---------- Cash Flow (per periodo stipendio) ----------
 export const VOCE_CONTRIBUTI = 'Contributi Famiglia';
 export const VOCE_COMUNI = 'Spese comuni anticipate';
+export const VOCE_INVESTIMENTI = 'Investimenti';
+export const VOCE_DISINVESTIMENTI = 'Disinvestimenti';
 export const chiavePeriodo = (p: Periodo) => `${p.anno}-${String(p.mese + 1).padStart(2, '0')}`;
 
 export interface RigaCashFlow { voce: string; previsto: number; consuntivo: number; base?: Previsione; straordinarie: Previsione[] }
@@ -282,13 +284,15 @@ export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categori
       add(voceDi.get(m.categoriaId ?? '') ?? 'Altre spese', m.importo * quotaPersonale(m));
       if (m.comune) add(VOCE_COMUNI, m.importo * (m.quotaComune ?? 1));
     } else if (m.causale === 'contributo_famiglia') add(VOCE_CONTRIBUTI, m.importo);
+    else if (m.causale === 'investimento') add(VOCE_INVESTIMENTI, m.importo);
+    else if (m.causale === 'disinvestimento') add(VOCE_DISINVESTIMENTI, m.importo);
   }
   const k = chiavePeriodo(p);
   const delPeriodo = previsioni.filter((x) => x.periodo === k);
   const prev = new Map<string, number>();
   delPeriodo.forEach((x) => prev.set(x.voce, (prev.get(x.voce) ?? 0) + x.importo));
   const righe = (voci: string[], entrata: boolean): RigaCashFlow[] => {
-    const extra = entrata ? [] : [...new Set([...cons.keys(), ...prev.keys()])].filter((v) => !ve.includes(v) && !vu.includes(v));
+    const extra = entrata ? [VOCE_DISINVESTIMENTI].filter((v) => cons.has(v) || prev.has(v)) : [...new Set([...cons.keys(), ...prev.keys()])].filter((v) => !ve.includes(v) && !vu.includes(v) && v !== VOCE_DISINVESTIMENTI);
     return voci.concat(extra)
       .map((voce) => ({
         voce, previsto: Math.round((prev.get(voce) ?? 0) * 100) / 100, consuntivo: Math.round((cons.get(voce) ?? 0) * 100) / 100,

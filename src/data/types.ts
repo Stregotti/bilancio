@@ -11,7 +11,8 @@ export interface Movimento {
   contoId: string;
   contoDestId?: string; // solo giroconti
   categoriaId?: string; // spese ed entrate
-  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro'; // solo giroconti
+  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro' | 'investimento' | 'disinvestimento'; // solo giroconti
+  posizioneId?: string; // investimento / disinvestimento: la posizione del Patrimonio
   descrizione?: string;
   note?: string;
   comune?: boolean; // spesa comune pagata con soldi personali
@@ -144,6 +145,7 @@ export interface Posizione {
   rifImport?: string;             // nome usato nei file da importare (es. nome del portafoglio nel CSV)
   chiusa?: boolean;
   dataChiusura?: string;
+  operazioni?: OperazionePosizione[]; // acquisti, vendite, azzeramenti collegati ai conti
   note?: string;
   ordine?: number;
   creatoIl: string;
@@ -184,4 +186,17 @@ export interface Proposta {
   movimentoId?: string;
   link?: string;         // apre l'email in Gmail
   riga?: number;         // riga nel foglio (solo sul telefono)
+}
+
+// Operazione su una posizione del Patrimonio. Acquisto e vendita muovono un conto (giroconto «investimento» /
+// «disinvestimento», fuori dal Bilancio); l'azzeramento (fallimento) no. realizzato = incassato − capitale venduto.
+export interface OperazionePosizione {
+  id: string;
+  data: string;
+  tipo: 'acquisto' | 'vendita' | 'azzeramento';
+  importo: number;        // pagato (acquisto) o incassato netto (vendita); 0 per l'azzeramento
+  contoId?: string;
+  movimentoId?: string;
+  realizzato?: number;    // vendita e azzeramento: guadagno (+) o perdita (−) rispetto al capitale
+  prima: Pick<Posizione, 'capitale' | 'valore' | 'dataValore' | 'chiusa' | 'dataChiusura'>; // per annullare
 }
