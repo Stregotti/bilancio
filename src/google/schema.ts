@@ -8,7 +8,7 @@ export type Riga = Valore[];
 
 export const COLONNE_MOVIMENTI = [
   'id', 'data', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'causale', 'descrizione', 'note',
-  'comune', 'quotaComune', 'statoComune', 'creatoIl', 'modificatoIl', 'eliminato', 'rifBanca', 'testoBanca', 'categoriaFamigliaId', 'contoFamigliaId', 'autore',
+  'comune', 'quotaComune', 'statoComune', 'creatoIl', 'modificatoIl', 'eliminato', 'rifBanca', 'testoBanca', 'categoriaFamigliaId', 'contoFamigliaId', 'autore', 'posizioneId',
   // di sola lettura
   'conto', 'contoDestinazione', 'macroCategoria', 'categoria',
 ] as const;
@@ -22,7 +22,7 @@ export const COLONNE_BUDGET = ['id', 'anno', 'livello', 'chiave', ...MESI_COLONN
 export const COLONNE_IMPOSTAZIONI = ['chiave', 'valore'] as const;
 export const COLONNE_RICORRENTI = ['id', 'descrizione', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'causale', 'frequenza', 'inizio', 'fine', 'automatica', 'saltate', 'attiva'] as const;
 export const COLONNE_NOTE = ['id', 'titolo', 'testo', 'collegamento', 'collegatoA', 'fissata', 'creatoIl', 'modificatoIl', 'eliminato'] as const;
-export const COLONNE_PATRIMONIO = ['id', 'nome', 'classe', 'tipo', 'emittente', 'isin', 'piattaforma', 'rischio', 'svincolabile', 'vincolataPer', 'statoStartup', 'capitale', 'valore', 'dataValore', 'storico', 'piano', 'collegataA', 'categoriaRataId', 'separaRateDal', 'rifImport', 'chiusa', 'dataChiusura', 'note', 'ordine', 'creatoIl', 'modificatoIl', 'eliminato'] as const;
+export const COLONNE_PATRIMONIO = ['id', 'nome', 'classe', 'tipo', 'emittente', 'isin', 'piattaforma', 'rischio', 'svincolabile', 'vincolataPer', 'statoStartup', 'capitale', 'valore', 'dataValore', 'storico', 'piano', 'collegataA', 'categoriaRataId', 'separaRateDal', 'rifImport', 'chiusa', 'dataChiusura', 'operazioni', 'note', 'ordine', 'creatoIl', 'modificatoIl', 'eliminato'] as const;
 export const COLONNE_PROPOSTE = ['id', 'ricevutaIl', 'mittente', 'oggetto', 'importo', 'scadenza', 'contabilita', 'categoriaSuggerita', 'contoSuggerito', 'stato', 'movimentoId', 'link'] as const;
 export const COLONNE_PREVISIONI = ['id', 'periodo', 'voce', 'importo', 'data', 'nota', 'straordinaria'] as const;
 
@@ -41,7 +41,7 @@ export const SCHEDE = {
 export type NomeScheda = keyof typeof SCHEDE;
 
 const SOLA_LETTURA = new Set(['conto', 'contoDestinazione', 'macroCategoria', 'categoria']);
-const JSON_COL = new Set(['storico', 'piano']);
+const JSON_COL = new Set(['storico', 'piano', 'operazioni']);
 // Nota: 'valore' non è qui perché è anche la colonna (testo) delle Impostazioni: il Patrimonio lo converte a parte.
 const NUMERICI = new Set(['capitale', 'importo', 'quotaComune', 'saldoIniziale', 'giornoChiusura', 'giornoAddebito', 'ordine', 'anno', ...MESI_COLONNE]);
 const BOOLEANI = new Set(['svincolabile', 'chiusa', 'capitalizzata', 'fissata', 'automatica', 'straordinaria', 'comune', 'eliminato', 'addebitoMeseSuccessivo', 'liquidita', 'nelPatrimonio', 'attivo', 'attiva']);

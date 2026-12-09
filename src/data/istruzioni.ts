@@ -177,6 +177,13 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'investimenti', titolo: 'Investimenti', righe: [
         'Per tipologia (ETF, Azioni…) in ordine alfabetico, con guadagno o perdita sul capitale.',
       ], visibile: (c) => c.investimenti },
+      { id: 'operazioni', titolo: 'Comprare, vendere, chiudere', righe: [
+        "Nella scheda della posizione, **Operazioni**: **Versa / compra** (l'importo esce dal conto scelto), **Vendi** (l'incassato netto entra sul conto; **Vendo tutto** chiude la posizione, altrimenti scende in proporzione), **Fallita** (va a zero senza movimento sul conto).",
+        'Una nuova posizione con **Pagata dal conto** fa uscire il capitale da quel conto.',
+        'Questi movimenti cambiano la liquidità e il Cash Flow (voci Investimenti e Disinvestimenti), non il Bilancio. Guadagno o perdita alla chiusura restano nel Patrimonio come **realizzato**.',
+        'Dividendi e cedole: registrali come entrata, categoria Proventi finanziari. La previdenza si aggiorna solo con il valore.',
+        "**annulla** sull'ultima operazione torna ai valori di prima ed elimina il movimento sul conto.",
+      ], visibile: (c) => c.investimenti || c.startup },
       { id: 'aggiorna', titolo: 'Aggiorna valori', righe: [
         'Carica i file del broker (es. elenco titoli, export della gestione) oppure scrivi il valore a mano nella scheda della posizione.',
       ], visibile: (c) => c.investimenti },

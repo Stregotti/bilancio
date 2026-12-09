@@ -9,6 +9,7 @@ import {
 import { INFO_PER_TITOLO } from '../data/istruzioni';
 import { Icona, Info, TestataChiara, toast, useRotta, vai } from '../ui/comuni';
 import { StatoConti } from './Altro';
+import { annullaUltima, eseguiOperazione, realizzatoNellAnno } from '../data/operazioni';
 import { leggiTabella } from '../importa/leggiFile';
 import { abbinaTitoli, conValore, riconosciValori, type FileValori, type Proposta } from '../importa/valori';
 import { cifreNascoste } from '../data/privacy';
@@ -200,6 +201,10 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
                   })
                   : lista.map((p) => <RigaPosizione key={p.id} p={p} />)}
               </div>
+              {(g.titolo === 'Investimenti' || g.titolo === 'Start-up') && (() => {
+                const real = realizzatoNellAnno(s.patrimonio, new Date().getFullYear(), g.classi);
+                return real !== 0 ? <p className="small muted" style={{ margin: 0 }}>Realizzato nel {new Date().getFullYear()} (vendite e chiusure): <b className={real >= 0 ? 'ok-text' : 'bad-text'}>{real >= 0 ? '+' : '−'}{euro(Math.abs(real))}</b></p> : null;
+              })()}
               {g.titolo === 'Start-up' && r.possibileRecupero > 0 && <p className="small muted" style={{ margin: 0 }}>Le start-up compromesse non contano nel patrimonio: possibile recupero stimato {euro(r.possibileRecupero)}.</p>}
             </section>
           );
@@ -293,6 +298,8 @@ export function SchedaPosizione() {
   const [p, setP] = useState<Partial<Posizione>>(es ?? { classe: 'investimenti', svincolabile: true });
   const [nuovoValore, setNuovoValore] = useState('');
   const [dataValore, setDataValore] = useState(oggiIso());
+  const [contoAcquisto, setContoAcquisto] = useState(''); // nuova posizione: il capitale esce da questo conto
+  const contiOperazioni = s.conti.filter((c) => c.attivo && !c.membro && c.tipo !== 'carta');
   const set = (x: Partial<Posizione>) => setP({ ...p, ...x });
   const num = (t: string) => (t.trim() === '' ? undefined : Number(t.replace(/\./g, '').replace(',', '.')));
   const piano = p.piano ?? { importo: 0, tassoAnnuo: 0, numeroRate: 0, rata: 0, primaRata: oggiIso() };
@@ -305,6 +312,14 @@ export function SchedaPosizione() {
     const v = num(nuovoValore);
     if (v !== undefined && Number.isFinite(v)) pos = conValore(pos, v, dataValore);
     if (pos.classe !== 'debito') { delete pos.piano; }
+    // Nuova posizione pagata da un conto: il capitale diventa un acquisto (esce dal conto).
+    if (!es && contoAcquisto && (pos.capitale ?? 0) > 0) {
+      const importo = pos.capitale!;
+      await eseguiOperazione(store, { ...pos, capitale: 0, valore: 0, storico: [] }, { tipo: 'acquisto', data: dataValore, importo, contoId: contoAcquisto });
+      toast(`Posizione salvata · ${euro(importo)} usciti dal conto`);
+      indietro();
+      return;
+    }
     await store.salvaPosizioni([pos]);
     toast('Posizione salvata');
     indietro();
@@ -372,7 +387,15 @@ export function SchedaPosizione() {
         ) : (
           <>
             {p.classe !== 'previdenza' && (
-              <label className="campo">Capitale investito (resta fisso)<input inputMode="decimal" value={p.capitale ?? ''} onChange={(e) => set({ capitale: num(e.target.value) })} /></label>
+              <label className="campo">Capitale investito{es && (es.operazioni?.length ?? 0) > 0 ? ' (lo aggiornano le operazioni)' : ' (resta fisso)'}<input inputMode="decimal" value={p.capitale ?? ''} onChange={(e) => set({ capitale: num(e.target.value) })} /></label>
+            )}
+            {!es && p.classe !== 'previdenza' && (
+              <label className="campo">Pagata dal conto
+                <select value={contoAcquisto} onChange={(e) => setContoAcquisto(e.target.value)}>
+                  <option value="">Nessuno (posizione che avevo già)</option>
+                  {contiOperazioni.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                </select>
+              </label>
             )}
             <div className="scheda pad small" style={{ fontSize: 13 }}>
               Valore attuale: <b>{p.valore !== undefined ? euroVisibile(p.valore, true) : '—'}</b>{p.dataValore ? ` al ${dataBreve(p.dataValore)}` : ''}
@@ -395,7 +418,8 @@ export function SchedaPosizione() {
             </div>
           </>
         )}
-        <button type="button" className="interruttore" aria-pressed={!!p.chiusa} onClick={() => set({ chiusa: !p.chiusa, dataChiusura: p.chiusa ? undefined : oggiIso() })}><span className="traccia" />Chiusa (venduta, scaduta o rimborsata)</button>
+        {es && !debito && es.classe !== 'previdenza' && <Operazioni pos={es} conti={contiOperazioni} />}
+        <button type="button" className="interruttore" aria-pressed={!!p.chiusa} onClick={() => set({ chiusa: !p.chiusa, dataChiusura: p.chiusa ? undefined : oggiIso() })}><span className="traccia" />Chiusa senza movimento sul conto (es. scaduta)</button>
         <label className="campo">Note<textarea value={p.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} /></label>
         {(p.storico?.length ?? 0) > 1 && (
           <div className="scheda pad small" style={{ fontSize: 13 }}>
@@ -406,6 +430,72 @@ export function SchedaPosizione() {
         <button type="button" className="btn pieno largo" onClick={salva}>Salva</button>
       </main>
     </>
+  );
+}
+
+// ---------- Operazioni collegate ai conti: versa/compra, vendi, azzera ----------
+function Operazioni({ pos, conti }: { pos: Posizione; conti: { id: string; nome: string }[] }) {
+  const [tipo, setTipo] = useState<'acquisto' | 'vendita' | 'azzeramento' | null>(null);
+  const [importo, setImporto] = useState('');
+  const [data, setData] = useState(oggiIso());
+  const [contoId, setContoId] = useState(conti[0]?.id ?? '');
+  const [totale, setTotale] = useState(false);
+  const v = Math.round((Number(importo.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
+  const ops = pos.operazioni ?? [];
+  const nomeConto = (id?: string) => conti.find((c) => c.id === id)?.nome ?? '';
+
+  async function registra() {
+    if (tipo !== 'azzeramento' && v <= 0) return toast("Scrivi l'importo");
+    if (tipo !== 'azzeramento' && !contoId) return toast('Scegli il conto');
+    const testo = tipo === 'acquisto' ? `Escono ${euro(v)} da ${nomeConto(contoId)} e la posizione sale di ${euro(v)}.`
+      : tipo === 'vendita' ? `Entrano ${euro(v)} su ${nomeConto(contoId)}${totale ? ' e la posizione si chiude' : ' e la posizione scende in proporzione'}.`
+      : `La posizione va a zero e si chiude: perdita di ${euro(pos.capitale ?? 0)} (nessun movimento sul conto).`;
+    if (!confirm(testo)) return;
+    await eseguiOperazione(store, pos, { tipo: tipo!, data, importo: tipo === 'azzeramento' ? 0 : v, contoId: tipo === 'azzeramento' ? undefined : contoId, totale });
+    toast('Operazione registrata');
+    setTipo(null); setImporto(''); setTotale(false);
+    vai('patrimonio');
+  }
+
+  return (
+    <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <b style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>Operazioni<Info a="patrimonio/operazioni" piccola /></b>
+      <div className="segmenti" role="group" aria-label="Operazione">
+        <button type="button" aria-pressed={tipo === 'acquisto'} onClick={() => setTipo('acquisto')}>Versa / compra</button>
+        <button type="button" aria-pressed={tipo === 'vendita'} onClick={() => setTipo('vendita')}>Vendi</button>
+        <button type="button" aria-pressed={tipo === 'azzeramento'} onClick={() => setTipo('azzeramento')}>Fallita</button>
+      </div>
+      {tipo && tipo !== 'azzeramento' && (
+        <>
+          <div className="due">
+            <label className="campo">{tipo === 'acquisto' ? 'Importo pagato' : 'Importo incassato netto'}<input inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} placeholder="0,00" /></label>
+            <label className="campo">Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
+          </div>
+          <label className="campo">{tipo === 'acquisto' ? 'Dal conto' : 'Sul conto'}
+            <select value={contoId} onChange={(e) => setContoId(e.target.value)}>
+              <option value="">Scegli…</option>
+              {conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </label>
+          {tipo === 'vendita' && <button type="button" className="interruttore" aria-pressed={totale} onClick={() => setTotale(!totale)}><span className="traccia" />Vendo tutto (chiudi la posizione)</button>}
+          {tipo === 'vendita' && !totale && (pos.valore ?? 0) > 0 && v > 0 && <div className="small muted">Vendi circa il {Math.min(100, Math.round((v / (pos.valore ?? 1)) * 100))}% del valore attuale ({euro(pos.valore ?? 0)}): aggiorna prima il valore se è cambiato.</div>}
+        </>
+      )}
+      {tipo === 'azzeramento' && <div className="small muted">Per un fallimento: la posizione va a zero e si chiude, il capitale ({euro(pos.capitale ?? 0)}) resta come perdita nel Patrimonio.</div>}
+      {tipo && <button type="button" className="btn pieno" onClick={registra}>Registra operazione</button>}
+      {ops.length > 0 && (
+        <div className="small" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {[...ops].reverse().slice(0, 8).map((o, i) => (
+            <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <span>{dataBreve(o.data)} · {o.tipo === 'acquisto' ? 'Versamento' : o.tipo === 'vendita' ? 'Vendita' : 'Azzerata'}{o.contoId ? ` · ${nomeConto(o.contoId)}` : ''}</span>
+              <span className="num">{o.tipo === 'azzeramento' ? '' : euro(o.importo)}{o.realizzato !== undefined ? <b className={o.realizzato >= 0 ? ' ok-text' : ' bad-text'}> {o.realizzato >= 0 ? '+' : '−'}{euro(Math.abs(o.realizzato))}</b> : null}
+                {i === 0 && <button type="button" className="link" style={{ marginLeft: 6, minHeight: 32 }} onClick={async () => { if (confirm("Annullare l'ultima operazione? Torna ai valori di prima e il movimento sul conto viene eliminato.")) { await annullaUltima(store, pos); toast('Operazione annullata'); vai('patrimonio'); } }}>annulla</button>}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
