@@ -124,8 +124,9 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
       if (rata) capitaleRimborsato += rata.capitale * quotaPersonale(m);
       const v = m.importo * quotaPersonale(m);
       spese += v;
-      // Quota comune lasciata alla Famiglia senza rimborso: conta come contributo.
-      if (m.comune && m.statoComune === 'contributo') contributiFamiglia += m.importo * (m.quotaComune ?? 1);
+      // Quota comune anticipata o lasciata alla Famiglia: conta come contributo (si bilancia tra i componenti);
+      // se la Famiglia la rimborsa dal conto comune, no.
+      if (m.comune && m.statoComune !== 'rimborsata') contributiFamiglia += m.importo * (m.quotaComune ?? 1);
       if (m.categoriaId) {
         perCategoria.set(m.categoriaId, (perCategoria.get(m.categoriaId) ?? 0) + v);
         const macro = cat.get(m.categoriaId)?.macro ?? 'Da classificare';
@@ -133,6 +134,9 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
       }
     } else if (m.tipo === 'giroconto' && m.causale === 'contributo_famiglia') {
       contributiFamiglia += m.importo;
+    } else if (m.tipo === 'giroconto' && m.causale === 'conguaglio_famiglia') {
+      // Bonifico di conguaglio tra i componenti: chi paga contribuisce di più, chi riceve di meno.
+      contributiFamiglia += m.contoId ? m.importo : -m.importo;
     }
   }
   return { entrate, spese, contributiFamiglia, capitaleRimborsato, investitoPatrimonio, risparmio: entrate - spese - contributiFamiglia, perCategoria, perMacro };
@@ -284,6 +288,7 @@ export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categori
       add(voceDi.get(m.categoriaId ?? '') ?? 'Altre spese', m.importo * quotaPersonale(m));
       if (m.comune) add(VOCE_COMUNI, m.importo * (m.quotaComune ?? 1));
     } else if (m.causale === 'contributo_famiglia') add(VOCE_CONTRIBUTI, m.importo);
+    else if (m.causale === 'conguaglio_famiglia') add(VOCE_CONTRIBUTI, m.contoId ? m.importo : -m.importo);
     else if (m.causale === 'investimento') add(VOCE_INVESTIMENTI, m.importo);
     else if (m.causale === 'disinvestimento') add(VOCE_DISINVESTIMENTI, m.importo);
   }
