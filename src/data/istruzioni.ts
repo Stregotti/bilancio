@@ -193,6 +193,10 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'previdenza', titolo: 'Previdenza e Immobiliare', righe: [
         "Un valore per posizione, da aggiornare quando arriva l'estratto.",
       ], visibile: (c) => c.previdenza || c.immobiliare },
+      { id: 'vincolato', titolo: 'Vincolato per i figli', righe: [
+        "Le posizioni con **Vincolata per** (es. il nome di un figlio) stanno in una sezione a parte, con una sotto-sezione per figlio che si apre con un tocco: investimenti, previdenza e altro insieme.",
+        'Non contano in «Quanto puoi usare» né nella quota di Famiglia del patrimonio personale.',
+      ] },
       { id: 'debiti', titolo: 'Debiti e mutui', righe: [
         "Con il piano rate l'app calcola il residuo a oggi e divide ogni rata in capitale e interessi.",
         'La rata intera è una spesa; la quota capitale riduce il debito, quindi il patrimonio netto cala solo per gli interessi.',
