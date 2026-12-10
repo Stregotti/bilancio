@@ -213,6 +213,7 @@ export const ISTRUZIONI: Capitolo[] = [
       ] },
       { id: 'saldo', titolo: 'Saldo tra voi', righe: [
         "Le spese di Famiglia anticipate da ciascuno si dividono secondo le quote (di base 50/50, si cambiano in **Altro → Famiglia**): chi ha pagato più della sua quota ha un credito verso l'altro, come in Tricount.",
+        'Lo specchio **Saldo tra voi** è in Home (Personale e Famiglia) e in Patrimonio → Conti: toccalo per aprire Regola i conti.',
         'In **Regola i conti** vedi quanto ha pagato ciascuno, la sua quota e chi deve quanto all\'altro. La differenza resta aperta e si aggiorna con le spese successive.',
         "Quando supera la soglia (di base 500 €) compare in **Da fare**. **Chiudi con un bonifico** propone l'importo che vi riporta in pari; chi lo registra lo segna anche sul suo conto, l'altro lo trova in Da fare (**Registra sul mio conto**).",
         "Nel Bilancio personale le spese anticipate contano come contributo alla Famiglia; il bonifico di conguaglio aumenta il contributo di chi paga e riduce quello di chi riceve.",
