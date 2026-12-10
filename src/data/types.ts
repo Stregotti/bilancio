@@ -11,7 +11,8 @@ export interface Movimento {
   contoId: string;
   contoDestId?: string; // solo giroconti
   categoriaId?: string; // spese ed entrate
-  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro' | 'investimento' | 'disinvestimento'; // solo giroconti
+  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro' | 'investimento' | 'disinvestimento' | 'conguaglio' | 'conguaglio_famiglia'; // solo giroconti
+  conguaglioId?: string; // personale: il conguaglio della Famiglia a cui corrisponde il bonifico
   posizioneId?: string; // investimento / disinvestimento: la posizione del Patrimonio
   descrizione?: string;
   note?: string;
@@ -160,6 +161,8 @@ export interface Impostazioni {
   pmlUsaPeriodo: boolean; // Conto Economico e budget per periodo invece che per mese solare
   importBanca?: import('../importa/banca').ImpostazioniImport;
   membri?: { id: string; nome: string }[]; // Famiglia: i componenti (per contributi e anticipi)
+  quote?: Record<string, number>; // Famiglia: ripartizione delle spese anticipate tra i componenti (default in parti uguali)
+  sogliaConguaglio?: number; // Famiglia: sbilancio tra i componenti oltre il quale compare in Da fare
   membroId?: string; // Personale: quale componente della Famiglia sono io // formati dei file, regole di classificazione
   nonDoppioni?: string[]; // Famiglia: coppie di movimenti segnate come «non sono doppioni» (id1|id2)
 }

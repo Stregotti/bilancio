@@ -2,13 +2,12 @@ import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { useContabilita, useStato, useStatoDi } from '../data/store';
 import { SceltaContabilita } from './Famiglia';
-import { debitiFamiglia } from '../data/famiglia';
 import { famigliaImpostata } from '../data/sync';
 import {
   budgetVoce, contoEconomico, creditoFamiglia, euro, euroSegno, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi,
   periodoDi, saldoConto, spostaPeriodo, statoBudget, MESI_BREVI, daIso,
 } from '../data/calc';
-import { possibiliDoppioni } from '../data/famiglia';
+import { conguagliDaRegistrare, possibiliDoppioni, saldoTraVoi } from '../data/famiglia';
 import { AzioniTestata, BarraBudget, Icona, classeStato, vai } from '../ui/comuni';
 import { StatoSync } from './Drive';
 import { alternaCifre, useCifreNascoste } from '../data/privacy';
@@ -18,7 +17,7 @@ import { ScadenzeHome } from './ScadenzeHome';
 export function Home() {
   const s = useStato();
   const famiglia = useContabilita() === 'famiglia';
-  const debiti = famiglia && s.pronto ? debitiFamiglia() : [];
+  const famS = useStatoDi('famiglia');
   const nascoste = useCifreNascoste();
   const g = giornoInizioPml(s.impostazioni);
   const [delta, setDelta] = useState(0);
@@ -47,8 +46,13 @@ export function Home() {
   const doppioni = famiglia ? possibiliDoppioni(s.movimenti, s.impostazioni.nonDoppioni) : [];
   if (doppioni.length) daFare.push({ titolo: doppioni.length === 1 ? 'Un possibile doppione' : `${doppioni.length} possibili doppioni`, sotto: doppioni.slice(0, 2).map(([a]) => `${a.descrizione || 'Spesa'} ${euro(a.importo)}`).join(' · '), azione: 'Controlla', vai: 'doppioni' });
   if (proposte.length) daFare.push({ titolo: `${proposte.length === 1 ? 'Una spesa' : `${proposte.length} spese`} dalle email`, sotto: proposte.slice(0, 2).map((p) => `${p.mittente}${p.importo ? ` ${euro(p.importo)}` : ''}`).join(' · ') + (proposte.length > 2 ? '…' : ''), azione: 'Conferma', vai: 'proposte' });
-  if (!famiglia && credito > 0.004) daFare.push({ titolo: 'Saldo con Famiglia', sotto: `${euro(credito)} a tuo credito`, azione: 'Regola', vai: famigliaImpostata() ? 'altro/regola' : 'movimenti?comuni=1' });
-  if (famiglia) for (const d of debiti) daFare.push({ titolo: `Spese anticipate da ${d.nome}`, sotto: `${euro(d.importo)} da rimborsare o lasciare come contributo`, azione: 'Regola', vai: 'altro/regola' });
+  if (!famigliaImpostata() && !famiglia && credito > 0.004) daFare.push({ titolo: 'Spese comuni anticipate', sotto: `${euro(credito)} a tuo credito`, azione: 'Vedi', vai: 'movimenti?comuni=1' });
+  if (famigliaImpostata() && famS.pronto) {
+    const sv = saldoTraVoi();
+    if (sv.importo > 0 && sv.importo >= sv.soglia) daFare.push({ titolo: 'Sbilancio tra voi', sotto: `${sv.da!.nome} deve ${euro(sv.importo)} a ${sv.a!.nome}`, azione: 'Vedi', vai: 'altro/regola' });
+    const cg = conguagliDaRegistrare();
+    if (cg.length) daFare.push({ titolo: 'Bonifico di conguaglio', sotto: `${euro(cg[0].importo)} da registrare sul tuo conto`, azione: 'Registra', vai: 'altro/regola' });
+  }
   if (s.conti.length === 0) daFare.push({ titolo: 'Aggiungi i tuoi conti', sotto: 'Conti correnti, carte, contanti', azione: 'Apri', vai: 'altro/conti' });
   if (!s.drive.collegato) daFare.push({ titolo: 'Collega Google Drive', sotto: 'Per salvare i dati e usarli su più dispositivi', azione: 'Apri', vai: 'altro/drive' });
   if (s.budget.length === 0) daFare.push({ titolo: 'Imposta il budget', sotto: 'Per macro-categoria e sottocategoria', azione: 'Apri', vai: 'altro/budget' });

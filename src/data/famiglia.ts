@@ -111,6 +111,80 @@ export async function regolaDebito(d: Debito, modo: 'rimborso' | 'contributo', o
   if (aperte.length) await storePersonale.salvaMovimenti(aperte.map((m) => ({ ...m, statoComune: modo === 'rimborso' ? 'rimborsata' : 'contributo' })));
 }
 
+// ---------- Saldo tra i componenti (stile Tricount) ----------
+// Le spese anticipate e non rimborsate dal conto comune si dividono secondo le quote (default in parti uguali):
+// chi ha anticipato più della sua quota ha un credito verso l'altro. La differenza resta aperta finché non la
+// chiudete con un bonifico di conguaglio (giroconto «conguaglio» tra i conti «Anticipato da…» della Famiglia).
+export interface RigaSaldo { membroId: string; nome: string; anticipato: number; quota: number; dovuto: number; credito: number }
+export interface SaldoTraVoi { righe: RigaSaldo[]; totale: number; da?: RigaSaldo; a?: RigaSaldo; importo: number; soglia: number }
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+export function quoteFamiglia(): Map<string, number> {
+  const imp = storeFamiglia.get().impostazioni;
+  const membri = imp.membri ?? [];
+  const q = new Map(membri.map((m) => [m.id, imp.quote?.[m.id] ?? 1 / Math.max(1, membri.length)]));
+  const tot = [...q.values()].reduce((t, x) => t + x, 0) || 1;
+  q.forEach((v, k) => q.set(k, v / tot));
+  return q;
+}
+
+export function saldoTraVoi(): SaldoTraVoi {
+  const fam = storeFamiglia.get();
+  const quote = quoteFamiglia();
+  const righe0 = (fam.impostazioni.membri ?? []).map((m) => {
+    const conto = contoAnticipi(m.id, fam.conti);
+    return { membroId: m.id, nome: m.nome, anticipato: conto ? r2(-saldoConto(conto, fam.movimenti)) : 0, quota: quote.get(m.id) ?? 0 };
+  });
+  const totale = r2(righe0.reduce((t, r) => t + r.anticipato, 0));
+  const righe = righe0.map((r) => ({ ...r, dovuto: r2(totale * r.quota), credito: r2(r.anticipato - totale * r.quota) }));
+  const a = [...righe].sort((x, y) => y.credito - x.credito)[0];
+  const da = [...righe].sort((x, y) => x.credito - y.credito)[0];
+  const importo = righe.length >= 2 && a && da && a !== da ? r2(Math.min(a.credito, -da.credito)) : 0;
+  return { righe, totale, importo: importo > 0.004 ? importo : 0, a: importo > 0.004 ? a : undefined, da: importo > 0.004 ? da : undefined, soglia: fam.impostazioni.sogliaConguaglio ?? 500 };
+}
+
+/**
+ * Registra il bonifico di conguaglio tra i componenti: nella Famiglia sposta l'importo tra i conti «Anticipato da…»;
+ * nella mia contabilità esce (se pago io) o entra (se ricevo io) sul conto scelto. L'altro componente lo trova
+ * in Da fare e lo registra sul suo conto.
+ */
+export async function registraConguaglio(da: string, a: string, importo: number, contoPersonaleId: string | undefined, data = oggiIso()) {
+  const fam = storeFamiglia.get();
+  const cDa = contoAnticipi(da, fam.conti), cA = contoAnticipi(a, fam.conti);
+  if (!cDa || !cA) throw new Error('Mancano i conti «Anticipato da…» della Famiglia');
+  const nome = (id: string) => fam.impostazioni.membri?.find((m) => m.id === id)?.nome ?? '';
+  const id = `conguaglio-${Date.now().toString(36)}`;
+  await storeFamiglia.salvaMovimento({ id, data, tipo: 'giroconto', importo: r2(importo), contoId: cDa.id, contoDestId: cA.id, causale: 'conguaglio', descrizione: `Conguaglio: ${nome(da)} → ${nome(a)}` });
+  await registraMioConguaglio({ id, data, importo: r2(importo), contoId: cDa.id, contoDestId: cA.id } as Movimento, contoPersonaleId);
+}
+
+/** La mia parte di un conguaglio già registrato nella Famiglia (bonifico in uscita o in entrata sul mio conto). */
+export async function registraMioConguaglio(m: Movimento, contoPersonaleId: string | undefined) {
+  const pers = storePersonale.get();
+  const fam = storeFamiglia.get();
+  const io = pers.impostazioni.membroId;
+  if (!io || !contoPersonaleId) return;
+  const mioConto = contoAnticipi(io, fam.conti)?.id;
+  const pago = m.contoId === mioConto, ricevo = m.contoDestId === mioConto;
+  if (!pago && !ricevo) return;
+  const altro = fam.conti.find((c) => c.id === (pago ? m.contoDestId : m.contoId))?.membro;
+  const nomeAltro = fam.impostazioni.membri?.find((x) => x.id === altro)?.nome ?? "l'altro componente";
+  await storePersonale.salvaMovimento({
+    id: `${m.id}-p`, data: m.data, tipo: 'giroconto', importo: m.importo, causale: 'conguaglio_famiglia', conguaglioId: m.id,
+    ...(pago ? { contoId: contoPersonaleId, descrizione: `Conguaglio spese di Famiglia a ${nomeAltro}` } : { contoId: '', contoDestId: contoPersonaleId, descrizione: `Conguaglio spese di Famiglia da ${nomeAltro}` }),
+  });
+}
+
+/** Conguagli registrati nella Famiglia dall'altro componente che riguardano me e non sono ancora sul mio conto. */
+export function conguagliDaRegistrare(): Movimento[] {
+  const pers = storePersonale.get();
+  const fam = storeFamiglia.get();
+  const mioConto = pers.impostazioni.membroId ? contoAnticipi(pers.impostazioni.membroId, fam.conti)?.id : undefined;
+  if (!mioConto) return [];
+  const fatti = new Set(pers.movimenti.filter((m) => m.conguaglioId).map((m) => m.conguaglioId));
+  return fam.movimenti.filter((m) => !m.eliminato && m.causale === 'conguaglio' && (m.contoId === mioConto || m.contoDestId === mioConto) && !fatti.has(m.id));
+}
+
 // ---------- Possibili doppioni nella Famiglia ----------
 // Stessa spesa registrata due volte (es. una bolletta confermata da entrambi): stesso importo, date entro 7 giorni.
 export const chiaveCoppia = (a: string, b: string) => [a, b].sort().join('|');

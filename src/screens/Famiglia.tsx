@@ -1,10 +1,10 @@
 // Contabilità di Famiglia: scelta della contabilità, impostazione iniziale e "Regola i conti".
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { cambiaContabilita, storeFamiglia, storePersonale, useContabilita, useStatoDi } from '../data/store';
 import type { Categoria, Conto } from '../data/types';
 import { categorieFamigliaDefault, COLORI_CONTO, idContributo } from '../data/defaults';
 import { creditoFamiglia, euro, oggi } from '../data/calc';
-import { contiFamiglia, debitiFamiglia, regolaDebito, type Debito } from '../data/famiglia';
+import { conguagliDaRegistrare, contiFamiglia, contoAnticipi, debitiFamiglia, registraConguaglio, registraMioConguaglio, regolaDebito, saldoTraVoi, type Debito } from '../data/famiglia';
 import { collegaFamigliaCondivisa, famigliaImpostata } from '../data/sync';
 import { condividiFoglio, condivisoCon, pickerDisponibile, scegliFoglioCondiviso } from '../google/foglio';
 import { tokenValido } from '../google/auth';
@@ -44,6 +44,8 @@ export function ImpostaFamiglia() {
   const pers = useStatoDi('personale');
   const membri = fam.impostazioni.membri ?? [];
   const [nomi, setNomi] = useState([membri[0]?.nome ?? '', membri[1]?.nome ?? '']);
+  const [quota1, setQuota1] = useState(String(Math.round((fam.impostazioni.quote?.[membri[0]?.id ?? 'm1'] ?? 0.5) * 100)));
+  const [soglia, setSoglia] = useState(String(fam.impostazioni.sogliaConguaglio ?? 500));
   const [io, setIo] = useState(pers.impostazioni.membroId ?? membri[0]?.id ?? 'm1');
   const prima = membri.length === 0;
   const [modo, setModo] = useState<'scelta' | 'crea' | 'unisci'>(prima ? 'scelta' : 'crea');
@@ -51,7 +53,8 @@ export function ImpostaFamiglia() {
   async function salva() {
     if (!nomi[0].trim() || !nomi[1].trim()) return toast('Scrivi i nomi dei due componenti');
     const nuovi = [{ id: membri[0]?.id ?? 'm1', nome: nomi[0].trim() }, { id: membri[1]?.id ?? 'm2', nome: nomi[1].trim() }];
-    await storeFamiglia.salvaImpostazioni({ membri: nuovi });
+    const q1 = Math.min(100, Math.max(0, Number(quota1.replace(',', '.')) || 50)) / 100;
+    await storeFamiglia.salvaImpostazioni({ membri: nuovi, quote: { [nuovi[0].id]: q1, [nuovi[1].id]: 1 - q1 }, sogliaConguaglio: Math.max(0, Number(soglia.replace(/\./g, '').replace(',', '.')) || 500) });
     // Categorie: le entrate "Contributo …" prendono i nomi; quelle mancanti vengono aggiunte.
     const base = categorieFamigliaDefault(nuovi);
     let cat: Categoria[] = fam.categorie.map((c) => { const n = nuovi.find((m) => idContributo(m.id) === c.id); return n ? { ...c, nome: `Contributo ${n.nome}` } : c; });
@@ -99,6 +102,16 @@ export function ImpostaFamiglia() {
         {prima && <p className="small muted" style={{ margin: 0 }}>Una contabilità a parte per le spese di casa e dei figli, con i suoi conti (es. conto cointestato, conto del mutuo), le sue categorie e il suo foglio su Google Drive. Le spese comuni che paghi con i tuoi soldi e i tuoi contributi arrivano qui da soli.</p>}
         <label className="campo">Primo componente<input value={nomi[0]} onChange={(e) => setNomi([e.target.value, nomi[1]])} placeholder="Nome" /></label>
         <label className="campo">Secondo componente<input value={nomi[1]} onChange={(e) => setNomi([nomi[0], e.target.value])} placeholder="Nome" /></label>
+        {!prima && (
+          <>
+            <b style={{ fontSize: 15, marginTop: 8, display: 'flex', alignItems: 'center' }}>Spese anticipate tra voi<Info a="famiglia/saldo" piccola /></b>
+            <div className="due">
+              <label className="campo">Quota di {nomi[0] || 'primo'} (%)<input inputMode="decimal" value={quota1} onChange={(e) => setQuota1(e.target.value)} /></label>
+              <label className="campo">Quota di {nomi[1] || 'secondo'} (%)<input value={String(100 - (Math.min(100, Math.max(0, Number(quota1.replace(',', '.')) || 0))))} disabled /></label>
+            </div>
+            <label className="campo">Avvisami in Da fare quando lo sbilancio supera (€)<input inputMode="decimal" value={soglia} onChange={(e) => setSoglia(e.target.value)} /></label>
+          </>
+        )}
         <span className="small muted">Su questo telefono, la contabilità personale è di</span>
         <div className="segmenti">
           {['m1', 'm2'].map((id, i) => <button type="button" key={id} aria-pressed={io === (membri[i]?.id ?? id)} onClick={() => setIo(membri[i]?.id ?? id)}>{nomi[i].trim() || `Componente ${i + 1}`}</button>)}
@@ -109,6 +122,76 @@ export function ImpostaFamiglia() {
       </main>
       )}
     </>
+  );
+}
+
+// ---------- Saldo tra i componenti, conguaglio ----------
+function SaldoTraVoiScheda() {
+  const fam = useStatoDi('famiglia');
+  const pers = useStatoDi('personale');
+  const sv = fam.pronto ? saldoTraVoi() : null;
+  const io = pers.impostazioni.membroId;
+  const contiP = pers.conti.filter((c) => c.attivo && c.tipo !== 'carta' && c.liquidita);
+  const [apri, setApri] = useState(false);
+  const [importo, setImporto] = useState('');
+  const [conto, setConto] = useState(pers.impostazioni.contoPredefinitoId || contiP[0]?.id || '');
+  const [contoDa, setContoDa] = useState<Record<string, string>>({});
+  const daRegistrare = fam.pronto ? conguagliDaRegistrare() : [];
+  if (!sv || sv.righe.length < 2) return null;
+  const tocca = io === sv.da?.membroId || io === sv.a?.membroId;
+  const nome = (id: string) => sv.righe.find((r) => r.membroId === id)?.nome ?? '';
+
+  async function registra() {
+    const v = Math.round((Number(importo.replace(/\./g, '').replace(',', '.')) || sv!.importo) * 100) / 100;
+    if (!sv!.da || !sv!.a || v <= 0) return;
+    if (!confirm(`Registro il bonifico di ${euro(v, true)} da ${sv!.da.nome} a ${sv!.a.nome}${tocca ? ', anche sul tuo conto' : ''}?`)) return;
+    await registraConguaglio(sv!.da.membroId, sv!.a.membroId, v, tocca ? conto : undefined);
+    toast('Conguaglio registrato');
+    setApri(false); setImporto('');
+  }
+
+  return (
+    <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <b style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>Saldo tra voi<Info a="famiglia/saldo" piccola /></b>
+      <div className="small" style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr 1fr', gap: 4 }}>
+        <span className="muted">Spese anticipate</span><span className="muted" style={{ textAlign: 'right' }}>Pagato</span><span className="muted" style={{ textAlign: 'right' }}>Sua quota</span>
+        {sv.righe.map((r) => (
+          <Fragment key={r.membroId}><span>{r.nome} ({Math.round(r.quota * 100)}%)</span><span className="num" style={{ textAlign: 'right' }}>{euro(r.anticipato, true)}</span><span className="num" style={{ textAlign: 'right' }}>{euro(r.dovuto, true)}</span></Fragment>
+        ))}
+      </div>
+      {sv.importo > 0
+        ? <div style={{ fontSize: 15 }}><b>{sv.da!.nome} deve {euro(sv.importo, true)} a {sv.a!.nome}</b><div className="small muted">La differenza resta aperta e si aggiorna con le prossime spese.{sv.importo >= sv.soglia ? ` Supera la soglia di ${euro(sv.soglia, true)}: potete chiuderla con un bonifico.` : ''}</div></div>
+        : <div className="ok-text" style={{ fontSize: 14 }}><b>In pari:</b> ognuno ha pagato la sua quota.</div>}
+      {sv.importo > 0 && !apri && <button type="button" className="btn" onClick={() => { setApri(true); setImporto(String(sv.importo).replace('.', ',')); }}>Chiudi con un bonifico</button>}
+      {apri && sv.da && sv.a && (
+        <>
+          <label className="campo">Importo del bonifico (proposto: tutta la differenza)<input inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} /></label>
+          {tocca && (
+            <label className="campo">{io === sv.da?.membroId ? 'Dal tuo conto' : 'Sul tuo conto'}
+              <select value={conto} onChange={(e) => setConto(e.target.value)}>{contiP.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+            </label>
+          )}
+          <p className="small muted" style={{ margin: 0 }}>Bonifico da {sv.da!.nome} a {sv.a!.nome}, con data di oggi. {tocca ? "L'altro componente lo troverà in Da fare per registrarlo sul suo conto." : ''}</p>
+          <div className="due">
+            <button type="button" className="btn bordo" onClick={() => setApri(false)}>Annulla</button>
+            <button type="button" className="btn pieno" onClick={registra}>Registra bonifico</button>
+          </div>
+        </>
+      )}
+      {daRegistrare.map((m) => {
+        const pago = contoAnticipi(io ?? '', fam.conti)?.id === m.contoId;
+        const altro = fam.conti.find((c) => c.id === (pago ? m.contoDestId : m.contoId))?.membro ?? '';
+        return (
+          <div key={m.id} className="avviso-famiglia small" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <b>{pago ? `Bonifico di conguaglio a ${nome(altro)}` : `Bonifico di conguaglio da ${nome(altro)}`}: {euro(m.importo, true)} del {m.data.split('-').reverse().join('/')}</b>
+            <label className="campo">{pago ? 'Dal tuo conto' : 'Sul tuo conto'}
+              <select value={contoDa[m.id] ?? conto} onChange={(e) => setContoDa({ ...contoDa, [m.id]: e.target.value })}>{contiP.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+            </label>
+            <button type="button" className="btn pieno" onClick={async () => { await registraMioConguaglio(m, contoDa[m.id] ?? conto); toast('Registrato sul tuo conto'); }}>Registra sul mio conto</button>
+          </div>
+        );
+      })}
+    </section>
   );
 }
 
@@ -249,8 +332,10 @@ export function RegolaConti() {
           </div>
         ) : (
           <>
-            <p className="small muted" style={{ margin: 0 }}>Spese comuni pagate con soldi propri e non ancora rimborsate dalla Famiglia. Puoi rimborsarle da un conto della Famiglia oppure lasciarle come contributo.</p>
-            {debiti.length === 0 && <div className="scheda pad ok-text" style={{ fontSize: 14 }}><b>Conti in pari:</b> la Famiglia non deve niente a nessuno.</div>}
+            <SaldoTraVoiScheda />
+            <h2 style={{ margin: '8px 0 0', fontSize: 16 }}>Spese anticipate, per componente</h2>
+            <p className="small muted" style={{ margin: 0 }}>Si bilanciano tra voi qui sopra. In alternativa la Famiglia può rimborsarle dal conto comune, oppure chi le ha anticipate può lasciarle come suo contributo (abbuono): in entrambi i casi escono dal saldo tra voi.</p>
+            {debiti.length === 0 && <div className="scheda pad ok-text" style={{ fontSize: 14 }}><b>Nessuna spesa anticipata aperta.</b></div>}
             {debiti.map((d) => (
               <section key={d.membroId} className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
@@ -278,7 +363,7 @@ export function RegolaConti() {
                   </>
                 ) : (
                   <div className="due">
-                    <button type="button" className="btn" onClick={() => esegui(d, 'contributo')}>Lascia come contributo</button>
+                    <button type="button" className="btn" onClick={() => esegui(d, 'contributo')}>Abbuona (contributo)</button>
                     <button type="button" className="btn pieno" onClick={() => setAperto(d.membroId)}>Rimborsa</button>
                   </div>
                 )}
