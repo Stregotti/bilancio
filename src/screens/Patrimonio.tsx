@@ -176,7 +176,7 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
         </section>
 
         {gruppi.map((g) => {
-          const lista = pos.filter((p) => g.classi.includes(p.classe)).sort((a, b) => (a.classe === 'debito' ? 1 : 0) - (b.classe === 'debito' ? 1 : 0) || (a.ordine ?? 0) - (b.ordine ?? 0) || valore(b) - valore(a));
+          const lista = pos.filter((p) => g.classi.includes(p.classe) && !p.vincolataPer).sort((a, b) => (a.classe === 'debito' ? 1 : 0) - (b.classe === 'debito' ? 1 : 0) || (a.ordine ?? 0) - (b.ordine ?? 0) || valore(b) - valore(a));
           if (!lista.length) return null;
           const tot = lista.reduce((t, p) => t + valorePrudente(p), 0);
           const cap = lista.filter((p) => p.capitale !== undefined && p.classe !== 'debito').reduce((t, p) => t + (p.capitale ?? 0), 0);
@@ -209,6 +209,33 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
             </section>
           );
         })}
+
+        {(() => {
+          // Vincolato per i figli: una sezione a parte, con una sotto-sezione per ciascun figlio.
+          const vinc = pos.filter((p) => p.vincolataPer);
+          if (!vinc.length) return null;
+          const perChi = [...new Set(vinc.map((p) => p.vincolataPer!.trim()))].sort((x, y) => x.localeCompare(y, 'it'));
+          const tot = vinc.reduce((t, p) => t + valorePrudente(p), 0);
+          return (
+            <section className="sezione" style={{ gap: 6 }}>
+              <div className="sezione-titolo"><h2 style={{ display: 'flex', alignItems: 'center' }}>Vincolato per i figli<Info a="patrimonio/vincolato" piccola /></h2><span className="small num">{euro(tot)}</span></div>
+              <div className="scheda" style={{ borderLeft: '4px solid var(--famiglia)' }}>
+                {perChi.map((chi) => {
+                  const lista = vinc.filter((p) => p.vincolataPer!.trim() === chi).sort((a, b) => alfa(a.nome, b.nome));
+                  const capitale = lista.filter((p) => p.capitale !== undefined).reduce((t, p) => t + (p.capitale ?? 0), 0);
+                  const val = lista.filter((p) => p.capitale !== undefined).reduce((t, p) => t + valore(p), 0);
+                  return (
+                    <Gruppo key={chi} titolo={chi} sotto={`${lista.length} ${lista.length === 1 ? 'posizione' : 'posizioni'} · ${[...new Set(lista.map((p) => NOMI_CLASSI[p.classe as ClasseRiepilogo] ?? p.classe))].join(', ')}`}
+                      valore={lista.reduce((t, p) => t + valorePrudente(p), 0)} delta={capitale > 0 ? val - capitale : null}>
+                      {lista.map((p) => <RigaPosizione key={p.id} p={p} />)}
+                    </Gruppo>
+                  );
+                })}
+              </div>
+              <p className="small muted" style={{ margin: 0 }}>Non disponibili per la Famiglia: esclusi da «Quanto puoi usare» e dalle quote personali.</p>
+            </section>
+          );
+        })()}
 
         {chiusePos.length > 0 && (
           <>
