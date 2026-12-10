@@ -1,3 +1,4 @@
+import { SpecchioSaldo } from './SpecchioSaldo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { contabilitaAttiva } from '../data/store';
 import { ImportaBanca } from './ImportaBanca';
@@ -86,6 +87,7 @@ export function StatoConti() {
         <div className="num" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 30, fontWeight: 700 }}>{euro(totale)}</div>
         <div className="small muted">Tocca un conto per allinearne il saldo</div>
       </section>
+      <SpecchioSaldo />
         {attivi.length === 0 && <div className="scheda vuoto">Nessun conto. <button type="button" className="link" onClick={() => vai('altro/conti')}>Aggiungi il primo</button></div>}
         {gruppi.filter((g) => g.conti.length > 0).map((g) => {
           const tot = g.conti.reduce((t, c) => t + saldoConto(c, s.movimenti), 0);

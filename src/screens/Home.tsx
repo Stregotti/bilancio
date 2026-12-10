@@ -1,3 +1,4 @@
+import { SpecchioSaldo } from './SpecchioSaldo';
 import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { useContabilita, useStato, useStatoDi } from '../data/store';
@@ -105,6 +106,7 @@ export function Home() {
       <main className="pagina">
         <StatoSync compatta />
         <AvvisoCopertura />
+        <SpecchioSaldo />
         <ScadenzeHome />
         {daFare.length > 0 && (
           <section className="sezione">
