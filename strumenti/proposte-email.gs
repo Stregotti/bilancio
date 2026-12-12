@@ -183,6 +183,13 @@ function notifica(nuove) {
   });
 }
 
+/** Manda una notifica di prova al telefono (per controllare che l'app ntfy sia iscritta all'argomento giusto). */
+function provaNotifica() {
+  if (!CONFIG.NTFY_TOPIC) { console.log('Imposta prima NTFY_TOPIC in CONFIG'); return; }
+  notifica([{ mittente: 'Prova', importo: 1, scadenza: '' }]);
+  console.log('Notifica di prova inviata: controlla il telefono.');
+}
+
 /** Controllo periodico: scrive le nuove proposte e segna le email come lette dall'app. */
 function controllaEmail() {
   const sh = schedaProposte();
