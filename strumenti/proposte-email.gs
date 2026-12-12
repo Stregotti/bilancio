@@ -22,14 +22,21 @@ const CONFIG = {
   NOTIFICA_DETTAGLI: false,
   APP_URL: 'https://stregotti.github.io/bilancio/#/proposte',
   GIORNI: 14,                 // quanto indietro cercare a ogni controllo
+  // Ultime 4 cifre della carta → nome del conto nell'app (per le email di PayPal o della carta). Es. { '1234': 'Carta oro' }
+  CARTE: {},
+  // Stesso importo entro questi giorni da due email diverse (es. Amazon pagato con PayPal) = una sola proposta.
+  GIORNI_DOPPIONE: 3,
   ETICHETTA: 'Bilancio-letta', // etichetta Gmail messa alle email già lette (così non vengono riproposte)
 };
 
 // Una regola per fornitore. cerca: filtro di ricerca Gmail. contabilita: 'personale' o 'famiglia'.
+// acquisti: 'amazon' | 'paypal' | 'carta' per gli acquisti (ricava il negozio e la carta usata).
+// priorita: tra due email dello stesso acquisto resta quella con priorità più alta (più descrittiva).
 // categoria e conto: nomi (anche parziali) come nell'app; li cambi comunque quando confermi, e l'app ricorda
 // la scelta per le volte successive. giorniAddebito: se l'email non ha una scadenza (es. "entro 2 giorni").
 const REGOLE = [
   // { nome: 'Fornitore luce', cerca: 'from:(bollette@fornitore-luce.it)', contabilita: 'personale', categoria: 'Elettricità', conto: 'Conto principale' },
+  // { nome: 'PayPal', cerca: 'from:paypal.it subject:(autorizzato OR ricevuta)', acquisti: 'paypal', priorita: 2 },
   // { nome: 'Condominio', cerca: 'from:(addebiti@amministratore.it) subject:addebito', contabilita: 'famiglia', categoria: 'Spese condominiali', giorniAddebito: 2 },
 ];
 
@@ -50,10 +57,10 @@ function trovaImporto(testo) {
   const t = String(testo).replace(/\*/g, ' ').replace(/\|/g, ' ').replace(/[ \t]+/g, ' ');
   const modelli = [
     'totale\\s+da\\s+pagare', 'importo\\s+da\\s+pagare', 'importo\\s+totale', 'totale\\s+documento', 'totale\\s+fattura',
-    'totale\\s+bolletta', 'totale\\s*\\(iva\\s+inclusa\\)', 'importo', 'totale',
+    'totale\\s+bolletta', 'totale\\s*\\(iva\\s+inclusa\\)', 'importo\\s+totale\\s+del\\s+pagamento', 'pagamento\\s+di', 'importo', 'totale',
   ];
   for (const m of modelli) {
-    const r = new RegExp(m + '[^\\d\\n]{0,40}?(?:€|eur(?:o)?)?\\s*' + NUM, 'i').exec(t);
+    const r = new RegExp(m + '[^\\d]{0,40}?(?:€|eur(?:o)?)?\\s*' + NUM, 'i').exec(t);
     if (r) { const v = numero(r[1]); if (v > 0 && v < 100000) return v; }
   }
   const euro = new RegExp('(?:€|eur)\\s*' + NUM + '|' + NUM + '\\s*(?:€|eur)', 'i').exec(t);
@@ -75,6 +82,27 @@ function trovaScadenza(testo, ricevuta, giorniAddebito) {
   const giorni = r ? Number(r[1]) : giorniAddebito;
   if (giorni) { d.setDate(d.getDate() + giorni); return iso(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
   return null;
+}
+
+/** Acquisti: negozio e ultime cifre della carta, dove l'email li riporta. */
+function trovaAcquisto(testo, oggetto, tipo) {
+  const t = String(testo).replace(/\*/g, ' ');
+  const pulito = (x) => (x || '').replace(/\s+/g, ' ').replace(/^[\s|:]+|[\s|.]+$/g, '').slice(0, 60);
+  let negozio = '';
+  if (tipo === 'paypal') {
+    let r = /(?:Pagamento a|Commerciante)\s*\|?\s*\|?\s*([^|\n]+)/i.exec(t);
+    if (r) negozio = pulito(r[1]);
+    if (!negozio && (r = /a favore di (.+)$/i.exec(oggetto || ''))) negozio = pulito(r[1]);
+    if (!negozio && (r = /^(.+?):\s*[\d.,]+\s*€/.exec(oggetto || ''))) negozio = pulito(r[1]);
+  } else if (tipo === 'amazon') {
+    const r = /[“"](.+?)[”"]/.exec(oggetto || '');
+    negozio = 'Amazon' + (r ? ' · ' + pulito(r[1]).replace(/\.\.\.$/, '') : '');
+  } else if (tipo === 'carta') {
+    const r = /(?:presso|esercente|commerciante|negozio)\s*:?\s*\|?\s*([^|\n,]+)/i.exec(t);
+    if (r) negozio = pulito(r[1]);
+  }
+  const c = /(?:amex|american express|visa|mastercard|carta)[^\d\n]{0,30}?(\d{4})\b/i.exec(t);
+  return { negozio: negozio, carta: c ? c[1] : '', tipoCarta: /amex|american express/i.test(c ? c[0] : '') ? 'AMEX' : '' };
 }
 
 // ---------- Gmail, foglio e notifiche ----------
@@ -108,10 +136,17 @@ function leggiMessaggio(msg, regola) {
       break;
     }
   }
+  let mittente = regola.nome, conto = regola.conto || '';
+  if (regola.acquisti) {
+    const a = trovaAcquisto(testo, msg.getSubject(), regola.acquisti);
+    if (a.negozio) mittente = regola.acquisti === 'amazon' ? a.negozio : regola.nome + ' · ' + a.negozio;
+    if (!conto && a.carta) conto = CONFIG.CARTE[a.carta] || a.tipoCarta || '';
+  }
   return {
-    id: msg.getId(), ricevutaIl: ricevuta.toISOString(), mittente: regola.nome, oggetto: msg.getSubject(),
+    id: msg.getId(), ricevutaIl: ricevuta.toISOString(), mittente: mittente, oggetto: msg.getSubject(),
     importo: importo, scadenza: scadenza, contabilita: regola.contabilita || 'personale', categoriaSuggerita: regola.categoria || '',
-    contoSuggerito: regola.conto || '', stato: 'nuova', movimentoId: '', link: 'https://mail.google.com/mail/u/0/#all/' + msg.getId(),
+    contoSuggerito: conto, stato: 'nuova', movimentoId: '', link: 'https://mail.google.com/mail/u/0/#all/' + msg.getId(),
+    priorita: regola.priorita || 0,
   };
 }
 
@@ -121,7 +156,9 @@ function cerca(giorni, soloNuove) {
     const q = '(' + r.cerca + ') newer_than:' + giorni + 'd' + (soloNuove ? ' -label:' + CONFIG.ETICHETTA : '');
     for (const th of GmailApp.search(q, 0, 50)) {
       const msg = th.getMessages()[th.getMessageCount() - 1];
-      out.push({ thread: th, proposta: leggiMessaggio(msg, r) });
+      const p = leggiMessaggio(msg, r);
+      if (r.acquisti && p.importo === null) continue; // email del negozio senza un importo (avvisi, promozioni)
+      out.push({ thread: th, proposta: p });
     }
   }
   return out;
@@ -149,18 +186,46 @@ function notifica(nuove) {
 /** Controllo periodico: scrive le nuove proposte e segna le email come lette dall'app. */
 function controllaEmail() {
   const sh = schedaProposte();
-  const ids = new Set(sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map((r) => String(r[0])) : []);
+  const righe = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, COLONNE.length).getValues() : [];
+  const ids = new Set(righe.map((r) => String(r[0])));
+  const col = (n) => COLONNE.indexOf(n);
   const etichetta = GmailApp.getUserLabelByName(CONFIG.ETICHETTA) || GmailApp.createLabel(CONFIG.ETICHETTA);
   const nuove = [];
-  for (const { thread, proposta } of cerca(CONFIG.GIORNI, true)) {
+  const trovate = cerca(CONFIG.GIORNI, true).sort((a, b) => (b.proposta.priorita || 0) - (a.proposta.priorita || 0));
+  for (const { thread, proposta } of trovate) {
     if (!ids.has(proposta.id)) {
-      sh.appendRow(COLONNE.map((c) => (proposta[c] === null || proposta[c] === undefined ? '' : proposta[c])));
+      const gemella = doppione(righe, proposta);
+      if (gemella >= 0) {
+        // Stesso acquisto da un'altra email: tengo una sola proposta, con il negozio più descrittivo e la carta se manca.
+        const r = righe[gemella];
+        if (String(r[col('stato')]) === 'nuova') {
+          if (!String(r[col('contoSuggerito')]) && proposta.contoSuggerito) sh.getRange(gemella + 2, col('contoSuggerito') + 1).setValue(proposta.contoSuggerito);
+          if (String(r[col('mittente')]).indexOf('·') < 0 && proposta.mittente.indexOf('·') >= 0) sh.getRange(gemella + 2, col('mittente') + 1).setValue(proposta.mittente);
+        }
+      } else {
+        const riga = COLONNE.map((c) => (proposta[c] === null || proposta[c] === undefined ? '' : proposta[c]));
+        sh.appendRow(riga);
+        righe.push(riga);
+        nuove.push(proposta);
+      }
       ids.add(proposta.id);
-      nuove.push(proposta);
     }
     thread.addLabel(etichetta);
   }
   notifica(nuove);
+}
+
+/** Indice di una proposta con lo stesso importo entro CONFIG.GIORNI_DOPPIONE giorni (−1 se non c'è). */
+function doppione(righe, p) {
+  if (!p.importo) return -1;
+  const iImp = COLONNE.indexOf('importo'), iData = COLONNE.indexOf('ricevutaIl');
+  const t = new Date(p.ricevutaIl).getTime();
+  for (let i = righe.length - 1; i >= 0; i--) {
+    const v = Number(righe[i][iImp]);
+    const d = new Date(righe[i][iData]).getTime();
+    if (Math.abs(v - p.importo) < 0.005 && Math.abs(d - t) <= CONFIG.GIORNI_DOPPIONE * 86400000) return i;
+  }
+  return -1;
 }
 
 /** Prova senza scrivere nulla: mostra nel registro cosa verrebbe proposto dalle email degli ultimi 60 giorni. */
@@ -169,7 +234,7 @@ function prova() {
   console.log('Cerco le email degli ultimi 60 giorni per ' + REGOLE.length + ' fornitori…');
   const trovate = cerca(60, false);
   for (const { proposta: p } of trovate) {
-    console.log(p.ricevutaIl.slice(0, 10) + ' · ' + p.mittente + ' · importo ' + (p.importo === null ? 'NON TROVATO' : p.importo) + ' · scadenza ' + (p.scadenza || '—') + ' · ' + p.oggetto);
+    console.log(p.ricevutaIl.slice(0, 10) + ' · ' + p.mittente + ' · importo ' + (p.importo === null ? 'NON TROVATO' : p.importo) + ' · scadenza ' + (p.scadenza || '—') + (p.contoSuggerito ? ' · conto ' + p.contoSuggerito : '') + ' · ' + p.oggetto);
   }
   console.log(trovate.length ? 'Fine: ' + trovate.length + ' email trovate (nessuna scritta nel foglio).' : 'Nessuna email trovata: controlla i filtri in REGOLE.');
 }
@@ -183,4 +248,4 @@ function installa() {
 }
 
 // Per le prove fuori da Google (non usato da Apps Script).
-if (typeof module !== 'undefined') module.exports = { trovaImporto, trovaScadenza, numero };
+if (typeof module !== 'undefined') module.exports = { trovaImporto, trovaScadenza, numero, trovaAcquisto };

@@ -13,14 +13,19 @@ const norm = (t?: string) => (t ?? '').toLowerCase().normalize('NFD').replace(/[
 
 /** Proposta già confermata dallo stesso mittente: da lì prendo contabilità, conto e categoria. */
 function precedente(p: Proposta, tutte: Proposta[], pers: Stato, fam: Stato) {
-  const prima = tutte.filter((x) => x.id !== p.id && x.stato === 'accettata' && x.movimentoId && norm(x.mittente) === norm(p.mittente))
-    .sort((a, b) => b.ricevutaIl.localeCompare(a.ricevutaIl));
+  // Prima lo stesso mittente (es. «PayPal · Negozio»); altrimenti la stessa fonte (es. «Amazon · …»): da lì solo il conto.
+  const base = (t: string) => norm(t.split('·')[0]);
+  const ordina = (l: Proposta[]) => l.sort((a, b) => b.ricevutaIl.localeCompare(a.ricevutaIl));
+  const fatte = tutte.filter((x) => x.id !== p.id && x.stato === 'accettata' && x.movimentoId);
+  const stesse = ordina(fatte.filter((x) => norm(x.mittente) === norm(p.mittente)));
+  const soloConto = !stesse.length;
+  const prima = stesse.length ? stesse : ordina(fatte.filter((x) => base(x.mittente) === base(p.mittente)));
   for (const x of prima) {
     const mp = pers.movimenti.find((m) => m.id === x.movimentoId && !m.eliminato);
-    if (mp?.comune) return { contab: 'famiglia' as Contab, contoId: `p:${mp.contoId}`, categoriaId: mp.categoriaFamigliaId };
-    if (mp) return { contab: 'personale' as Contab, contoId: mp.contoId, categoriaId: mp.categoriaId };
+    if (mp?.comune) return { contab: 'famiglia' as Contab, contoId: `p:${mp.contoId}`, categoriaId: soloConto ? undefined : mp.categoriaFamigliaId };
+    if (mp) return { contab: 'personale' as Contab, contoId: mp.contoId, categoriaId: soloConto ? undefined : mp.categoriaId };
     const mf = fam.movimenti.find((m) => m.id === x.movimentoId && !m.eliminato);
-    if (mf) return { contab: 'famiglia' as Contab, contoId: mf.contoId, categoriaId: mf.categoriaId };
+    if (mf) return { contab: 'famiglia' as Contab, contoId: mf.contoId, categoriaId: soloConto ? undefined : mf.categoriaId };
   }
   return null;
 }
