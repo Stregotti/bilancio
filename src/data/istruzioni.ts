@@ -87,6 +87,11 @@ export const ISTRUZIONI: Capitolo[] = [
         'Ogni ora uno script nel tuo account Google legge le email dei fornitori impostati (bollette, avvisi di addebito), ne ricava **importo e scadenza** dal testo o dal PDF e le scrive come proposte.',
         "Ricevi una notifica con l'app **ntfy**.",
       ] },
+      { id: 'acquisti', titolo: 'Acquisti online', righe: [
+        "Anche le conferme d'ordine (es. Amazon), le ricevute PayPal e gli avvisi della carta diventano proposte, con **negozio** e, se l'email la indica, la **carta** usata.",
+        'Se lo stesso acquisto arriva da due email (ordine e ricevuta di pagamento, stesso importo entro 3 giorni), resta **una sola proposta**.',
+        "La categoria la scegli tu alla prima conferma: poi l'app la ripropone per lo stesso negozio.",
+      ] },
       { id: 'conferma', titolo: 'Confermare o scartare', righe: [
         'Le trovi in **Home → Da fare** e nella pagina **Spese dalle email**: controlla e tocca **Registra**, oppure **Scarta** (in «Già gestite» puoi ripristinarla).',
         "L'app **ricorda** contabilità, conto e categoria scelti per ogni fornitore.",
