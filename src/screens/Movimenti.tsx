@@ -75,7 +75,7 @@ export function Movimenti({ soloComuni }: { soloComuni: boolean }) {
                         <div className="titolo">{m.descrizione || nomeCat.get(m.categoriaId ?? '') || 'Giroconto'}{conNota.has(m.id) && <span className="muted" style={{ marginLeft: 6, verticalAlign: -3 }} aria-label="con nota"><Icona nome="nota" size={15} /></span>}</div>
                         <div className="sotto">
                           {m.causale === 'conguaglio_famiglia' ? `Conguaglio Famiglia · ${nomeConto.get(m.contoId || m.contoDestId || '') ?? ''}` : m.causale === 'conguaglio' ? 'Conguaglio tra i componenti' : m.causale === 'investimento' ? `Investimento · ${nomeConto.get(m.contoId) ?? ''}` : m.causale === 'disinvestimento' ? `Disinvestimento · ${nomeConto.get(m.contoDestId ?? '') ?? ''}` : m.tipo === 'giroconto' ? `${nomeConto.get(m.contoId)} → ${nomeConto.get(m.contoDestId ?? '')}` : `${nomeCat.get(m.categoriaId ?? '') ?? (m.comune ? 'Spesa comune (Famiglia)' : '')} · ${nomeConto.get(m.contoId) ?? ''}`}
-                          {m.comune ? ` · comune ${Math.round((m.quotaComune ?? 1) * 100)}%` : ''}
+                          {m.comune ? ` · comune${(m.quotaComune ?? 1) < 1 ? ` ${Math.round((m.quotaComune ?? 1) * 100)}%` : ''}` : ''}
                         </div>
                       </div>
                       <div className={`importo num ${v > 0 ? 'ok-text' : ''}`}>{m.tipo === 'giroconto' ? euro(m.importo) : euroSegno(v)}</div>

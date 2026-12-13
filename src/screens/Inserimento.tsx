@@ -1,7 +1,7 @@
 import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { contabilitaAttiva, useContabilita, useStatoDi } from '../data/store';
-import { contiFamiglia } from '../data/famiglia';
+import { contiFamiglia, quoteFamiglia } from '../data/famiglia';
 import { famigliaImpostata } from '../data/sync';
 import { NoteCollegate } from './Note';
 import { store, useStato } from '../data/store';
@@ -32,7 +32,8 @@ export function Inserimento({ id }: { id?: string | null }) {
   const [causale, setCausale] = useState<Movimento['causale']>(esistente?.causale ?? (contabilitaAttiva() === 'famiglia' ? 'altro' : 'contributo_famiglia'));
   const [descrizione, setDescrizione] = useState(esistente?.descrizione ?? '');
   const [comune, setComune] = useState(esistente?.comune ?? false);
-  const [quota, setQuota] = useState(esistente?.quotaComune ?? 1);
+  // Una spesa comune va sempre per intero alla Famiglia: la divisione tra voi la fa il «Saldo tra voi».
+  const eraParziale = !!esistente?.comune && (esistente.quotaComune ?? 1) < 1;
   const contab = useContabilita();
   const fam = useStatoDi('famiglia');
   const conFamiglia = contab === 'personale' && famigliaImpostata();
@@ -59,8 +60,9 @@ export function Inserimento({ id }: { id?: string | null }) {
     else setCifre((cifre + k).replace(/^0+/, '').slice(0, 9));
   };
 
-  // Spesa comune al 100%: non è una spesa mia, la categoria è solo quella della Famiglia.
-  const soloFamiglia = tipo === 'spesa' && contab === 'personale' && comune && quota === 1;
+  // Spesa comune: non è una spesa mia, la categoria è solo quella della Famiglia.
+  const soloFamiglia = tipo === 'spesa' && contab === 'personale' && comune;
+  const quotaAltri = conFamiglia ? 1 - (quoteFamiglia().get(store.get().impostazioni.membroId ?? '') ?? 0.5) : 0.5;
 
   const cambiaTipo = (t: TipoMovimento) => { setTipo(t); setCategoriaId(''); setTutte(false); };
 
@@ -79,7 +81,7 @@ export function Inserimento({ id }: { id?: string | null }) {
       categoriaId: tipo !== 'giroconto' && !soloFamiglia ? categoriaId : undefined,
       descrizione: descrizione.trim() || undefined,
       comune: tipo === 'spesa' && comune ? true : undefined,
-      quotaComune: tipo === 'spesa' && comune ? quota : undefined,
+      quotaComune: tipo === 'spesa' && comune ? 1 : undefined,
       statoComune: tipo === 'spesa' && comune ? esistente?.statoComune ?? 'da_rimborsare' : undefined,
       categoriaFamigliaId: tipo === 'spesa' && comune && categoriaFamigliaId ? categoriaFamigliaId : undefined,
       contoFamigliaId: tipo === 'giroconto' && causale === 'contributo_famiglia' && contoFamigliaId ? contoFamigliaId : undefined,
@@ -207,10 +209,8 @@ export function Inserimento({ id }: { id?: string | null }) {
               <div className="avviso-famiglia">
                 <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '-6px -6px -10px 0' }}><Info a="movimenti/comune" piccola etichetta="Istruzioni: spesa comune" /></div>
                 <div>Non conta come spesa personale: resta un credito verso la Famiglia fino al rimborso (o finché non la lasci come contributo).{conFamiglia ? ' Entra in automatico anche nella contabilità di Famiglia.' : ''}</div>
-                <div className="chips">
-                  {[1, 0.5].map((q) => <button key={q} type="button" className="chip" aria-pressed={quota === q} onClick={() => setQuota(q)}>{q * 100}%</button>)}
-                </div>
-                {quota < 1 && <div className="small">La tua metà conta tra le tue spese, nella categoria scelta sopra.</div>}
+                {conFamiglia && importo > 0 && <div><b>Nel saldo tra voi: +{euro(importo * quotaAltri)}</b> a tuo favore.</div>}
+                {eraParziale && <div className="small">Era registrata solo in parte come comune: salvando diventa interamente comune.</div>}
                 {conFamiglia && (
                   <label className="campo">Categoria nella Famiglia
                     <select value={categoriaFamigliaId} onChange={(e) => setCategoriaFamigliaId(e.target.value)}>
