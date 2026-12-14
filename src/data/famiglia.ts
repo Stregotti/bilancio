@@ -3,7 +3,7 @@
 // - un contributo alla Famiglia (giroconto con causale "Contributo Famiglia") entra come entrata della Famiglia;
 // - "Regola i conti" chiude i debiti della Famiglia verso i componenti (rimborso o contributo).
 import { storeFamiglia, storePersonale } from './store';
-import type { Conto, Movimento } from './types';
+import type { Categoria, Conto, Movimento } from './types';
 import { idContributo } from './defaults';
 import { saldoConto } from './calc';
 import { famigliaImpostata } from './sync';
@@ -227,3 +227,57 @@ export function autoreDi(m: Movimento): string | undefined {
 
 /** Il movimento della Famiglia è la copia di una mia spesa comune: va eliminata quella originale. */
 export const originaleMio = (m: Movimento) => (m.id.startsWith('pers-') ? storePersonale.get().movimenti.find((x) => `pers-${x.id}` === m.id && !x.eliminato) : undefined);
+
+// ---------- Categoria della Famiglia proposta per una spesa comune ----------
+
+const CHIAVE_ABBINAMENTI = 'bilancio-abbinamenti-categorie';
+const PAROLE_VUOTE = new Set(['e', 'di', 'del', 'della', 'la', 'il', 'lo', 'le', 'per', 'a', 'da', 'in']);
+// Nomi diversi per la stessa cosa (le bollette di casa sono «Utenze»).
+const SINONIMI: Record<string, string> = { elettricita: 'utenze', luce: 'utenze', gas: 'utenze', acqua: 'utenze', internet: 'utenze', telefono: 'utenze', condominio: 'condominiali' };
+const paroleDi = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter((p) => p && !PAROLE_VUOTE.has(p)).map((p) => SINONIMI[p] ?? p);
+const generica = (nome: string) => /^(altro|altre|altri)\b/i.test(nome.trim());
+
+function abbinamenti(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(CHIAVE_ABBINAMENTI) || '{}'); } catch { return {}; }
+}
+
+/** Ricorda la categoria della Famiglia scelta per una mia categoria (la prossima volta viene proposta questa). */
+export function ricordaAbbinamento(categoriaPersonaleId: string, categoriaFamigliaId: string) {
+  try { localStorage.setItem(CHIAVE_ABBINAMENTI, JSON.stringify({ ...abbinamenti(), [categoriaPersonaleId]: categoriaFamigliaId })); } catch { /* non indispensabile */ }
+}
+
+/** Stessa radice (es. «arredo» / «arredamento»): almeno 5 lettere iniziali uguali e quasi tutta la parola più corta. */
+function radiceComune(x: string, y: string) {
+  let n = 0;
+  while (n < x.length && n < y.length && x[n] === y[n]) n++;
+  return n >= 5 && n / Math.min(x.length, y.length) >= 0.8;
+}
+
+/** Quanto due nomi di categoria si somigliano: parole uguali o abbreviate (es. «Sp. Cond.» ~ «Spese condominiali»). */
+export function somiglianza(a: string, b: string): number {
+  if (a.trim().toLowerCase() === b.trim().toLowerCase()) return 100;
+  const pa = paroleDi(a), pb = paroleDi(b);
+  let lunghe = 0, corte = 0;
+  for (const x of pa) {
+    const ok = pb.some((y) => (x.length >= 2 && y.startsWith(x)) || (y.length >= 3 && x.startsWith(y)) || radiceComune(x, y));
+    if (ok) { if (x.length >= 3) lunghe++; else corte++; }
+  }
+  if (!lunghe) return 0; // una sola sigla breve (es. «Sp.») non basta
+  return (lunghe + corte) * 10 - Math.abs(pb.length - pa.length);
+}
+
+/** Categoria della Famiglia da proporre per una spesa comune: quella già usata per la mia categoria, altrimenti quella con il nome più simile. */
+export function categoriaFamigliaProposta(categoriaPersonale: Categoria | undefined, categorieFamiglia: Categoria[]): string {
+  if (!categoriaPersonale) return '';
+  const spese = categorieFamiglia.filter((c) => c.tipo === 'spesa' && c.attiva);
+  const ricordata = abbinamenti()[categoriaPersonale.id];
+  if (ricordata && spese.some((c) => c.id === ricordata)) return ricordata;
+  if (generica(categoriaPersonale.nome)) return '';
+  let migliore = '', punti = 0;
+  for (const c of spese) {
+    if (generica(c.nome)) continue;
+    const v = somiglianza(categoriaPersonale.nome, c.nome);
+    if (v > punti) { punti = v; migliore = c.id; }
+  }
+  return migliore;
+}

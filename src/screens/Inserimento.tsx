@@ -1,7 +1,7 @@
 import { Info } from '../ui/comuni';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { contabilitaAttiva, useContabilita, useStatoDi } from '../data/store';
-import { contiFamiglia, quoteFamiglia } from '../data/famiglia';
+import { categoriaFamigliaProposta, contiFamiglia, quoteFamiglia, ricordaAbbinamento } from '../data/famiglia';
 import { famigliaImpostata } from '../data/sync';
 import { NoteCollegate } from './Note';
 import { store, useStato } from '../data/store';
@@ -39,6 +39,12 @@ export function Inserimento({ id }: { id?: string | null }) {
   const conFamiglia = contab === 'personale' && famigliaImpostata();
   const [categoriaFamigliaId, setCategoriaFamigliaId] = useState(esistente?.categoriaFamigliaId ?? '');
   const [contoFamigliaId, setContoFamigliaId] = useState(esistente?.contoFamigliaId ?? '');
+  // Categoria della Famiglia proposta dalla mia categoria (finché non la cambio a mano).
+  const [famScelta, setFamScelta] = useState(!!esistente?.categoriaFamigliaId);
+  useEffect(() => {
+    if (!comune || !conFamiglia || famScelta) return;
+    setCategoriaFamigliaId(categoriaFamigliaProposta(s.categorie.find((c) => c.id === categoriaId), fam.categorie));
+  }, [comune, categoriaId, conFamiglia, famScelta, fam.categorie]);
   const [tutte, setTutte] = useState(false);
 
   const importo = parseInt(cifre || '0', 10) / 100;
@@ -86,9 +92,10 @@ export function Inserimento({ id }: { id?: string | null }) {
       categoriaFamigliaId: tipo === 'spesa' && comune && categoriaFamigliaId ? categoriaFamigliaId : undefined,
       contoFamigliaId: tipo === 'giroconto' && causale === 'contributo_famiglia' && contoFamigliaId ? contoFamigliaId : undefined,
     });
+    if (tipo === 'spesa' && comune && categoriaId && categoriaFamigliaId) ricordaAbbinamento(categoriaId, categoriaFamigliaId);
     if (contoId !== s.impostazioni.contoPredefinitoId && tipo === 'spesa') store.salvaImpostazioni({ contoPredefinitoId: contoId });
     toast(esistente ? 'Movimento aggiornato' : 'Movimento salvato');
-    if (nuova) { setCifre(''); setDescrizione(''); setComune(false); setRettifica(false); setCategoriaId(''); }
+    if (nuova) { setCifre(''); setDescrizione(''); setComune(false); setRettifica(false); setCategoriaId(''); setCategoriaFamigliaId(''); setFamScelta(false); }
     else history.length > 1 ? history.back() : vai('home');
   }
 
@@ -213,7 +220,7 @@ export function Inserimento({ id }: { id?: string | null }) {
                 {eraParziale && <div className="small">Era registrata solo in parte come comune: salvando diventa interamente comune.</div>}
                 {conFamiglia && (
                   <label className="campo">Categoria nella Famiglia
-                    <select value={categoriaFamigliaId} onChange={(e) => setCategoriaFamigliaId(e.target.value)}>
+                    <select value={categoriaFamigliaId} onChange={(e) => { setCategoriaFamigliaId(e.target.value); setFamScelta(true); }}>
                       <option value="">Altre spese</option>
                       {[...new Set(fam.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).map((c) => c.macro))].map((m) => (
                         <optgroup key={m} label={m}>{fam.categorie.filter((c) => c.tipo === 'spesa' && c.attiva && c.macro === m).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>
