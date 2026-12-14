@@ -219,7 +219,7 @@ export function Inserimento({ id }: { id?: string | null }) {
                 {conFamiglia && importo > 0 && <div><b>Nel saldo tra voi: +{euro(importo * quotaAltri)}</b> a tuo favore.</div>}
                 {eraParziale && <div className="small">Era registrata solo in parte come comune: salvando diventa interamente comune.</div>}
                 {conFamiglia && (
-                  <label className="campo">Categoria nella Famiglia
+                  <label className="campo"><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>Categoria nella Famiglia <Info a="movimenti/categoria-famiglia" piccola etichetta="Istruzioni: categoria nella Famiglia" /></span>
                     <select value={categoriaFamigliaId} onChange={(e) => { setCategoriaFamigliaId(e.target.value); setFamScelta(true); }}>
                       <option value="">Altre spese</option>
                       {[...new Set(fam.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).map((c) => c.macro))].map((m) => (
