@@ -67,8 +67,13 @@ export const ISTRUZIONI: Capitolo[] = [
         'Una spesa della Famiglia pagata da te.',
         'Va **per intero** nella Famiglia (scegli solo la categoria della Famiglia) e non conta tra le tue spese: la divisione tra voi la fa il **Saldo tra voi**, secondo le quote (di solito 50/50).',
         'Se una parte della spesa è solo tua, registrala a parte come spesa personale.',
-        "Se prima scegli una tua categoria, l'app propone la **categoria della Famiglia** con il nome più simile; se la cambi, la volta dopo ripropone la tua scelta.",
         'Entra da sola nella Famiglia come «Anticipato da…» e resta un credito fino a **Regola i conti**.',
+      ], visibile: (c) => c.famiglia },
+      { id: 'categoria-famiglia', titolo: 'Categoria nella Famiglia', righe: [
+        "Scegli **prima la tua categoria**, poi attiva **Spesa comune**: l'app propone già la categoria della Famiglia più simile.",
+        'Riconosce nomi uguali o abbreviati (es. «Sp. Cond.» → «Spese condominiali», «Arredo» → «Arredamento»); luce, gas e acqua vanno su **Utenze**.',
+        'Se non trova nulla di simile propone «Altre spese»: scegli tu dall\'elenco.',
+        "Se cambi la categoria proposta, **la volta dopo ripropone la tua scelta** per quella tua categoria (su questo telefono).",
       ], visibile: (c) => c.famiglia },
       { id: 'giroconto', titolo: 'Giroconto e causali', righe: [
         'Spostamento tra due tuoi conti: non è né spesa né entrata.',
