@@ -67,6 +67,7 @@ export const ISTRUZIONI: Capitolo[] = [
         'Una spesa della Famiglia pagata da te.',
         'Va **per intero** nella Famiglia (scegli solo la categoria della Famiglia) e non conta tra le tue spese: la divisione tra voi la fa il **Saldo tra voi**, secondo le quote (di solito 50/50).',
         'Se una parte della spesa è solo tua, registrala a parte come spesa personale.',
+        "Se prima scegli una tua categoria, l'app propone la **categoria della Famiglia** con il nome più simile; se la cambi, la volta dopo ripropone la tua scelta.",
         'Entra da sola nella Famiglia come «Anticipato da…» e resta un credito fino a **Regola i conti**.',
       ], visibile: (c) => c.famiglia },
       { id: 'giroconto', titolo: 'Giroconto e causali', righe: [
