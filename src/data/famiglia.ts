@@ -59,7 +59,18 @@ function specchio(m: Movimento): Omit<Movimento, 'creatoIl' | 'modificatoIl'> | 
       note: `Anticipata da ${nomeMembro(io)}`,
     };
   }
-  if (m.tipo === 'giroconto' && m.causale === 'contributo_famiglia') {
+  // Bonifico ricevuto da un conto della Famiglia, registrato nel Personale: nella Famiglia esce da quel conto.
+  if (m.tipo === 'giroconto' && !m.contoId && !m.conguaglioId && m.contoFamigliaId && (m.causale === 'rimborso_componente' || m.causale === 'restituzione_contributo')) {
+    const da = fam.conti.find((c) => c.id === m.contoFamigliaId);
+    if (!da) return null;
+    if (m.causale === 'rimborso_componente') {
+      const ant = contoAnticipi(io, fam.conti);
+      if (!ant) return null;
+      return { id: idSpecchio(m), data: m.data, tipo: 'giroconto', importo: m.importo, contoId: da.id, contoDestId: ant.id, causale: 'rimborso_componente', descrizione: m.descrizione || `Rimborso spese anticipate a ${nomeMembro(io)}` };
+    }
+    return { id: idSpecchio(m), data: m.data, tipo: 'entrata', importo: -Math.abs(m.importo), contoId: da.id, categoriaId: idContributo(io), causale: 'restituzione_contributo', descrizione: m.descrizione || `Restituzione contributo a ${nomeMembro(io)}` };
+  }
+  if (m.tipo === 'giroconto' && m.causale === 'contributo_famiglia' && !m.conguaglioId) {
     const conto = fam.conti.find((c) => c.id === contoFamigliaPerContributo(m));
     if (!conto) return null;
     return {
@@ -79,7 +90,7 @@ export async function allineaFamiglia(movimenti: Movimento[]) {
     const esistente = fam.movimenti.find((x) => x.id === idSpecchio(m));
     const nuovo = m.eliminato ? null : specchio(m);
     if (nuovo) {
-      const uguale = esistente && !esistente.eliminato && (['data', 'tipo', 'importo', 'contoId', 'categoriaId', 'descrizione'] as const).every((k) => esistente[k] === nuovo[k]);
+      const uguale = esistente && !esistente.eliminato && (['data', 'tipo', 'importo', 'contoId', 'contoDestId', 'categoriaId', 'descrizione', 'causale'] as const).every((k) => esistente[k] === nuovo[k]);
       if (!uguale) daSalvare.push({ ...nuovo, creatoIl: esistente?.creatoIl } as Omit<Movimento, 'creatoIl' | 'modificatoIl'>);
     } else if (esistente && !esistente.eliminato) {
       daSalvare.push({ ...esistente, eliminato: true });
@@ -180,7 +191,7 @@ export async function registraConguaglio(da: string, a: string, importo: number,
 
 /** La mia parte di un conguaglio già registrato nella Famiglia (bonifico in uscita o in entrata sul mio conto). */
 export async function registraMioConguaglio(m: Movimento, contoPersonaleId: string | undefined) {
-  if (m.causale === 'rimborso_componente' || m.causale === 'restituzione_contributo') return registraDallaFamiglia(m, contoPersonaleId);
+  if (m.causale === 'rimborso_componente' || m.causale === 'restituzione_contributo' || m.causale === 'contributo_componente') return registraDallaFamiglia(m, contoPersonaleId);
   const pers = storePersonale.get();
   const fam = storeFamiglia.get();
   const io = pers.impostazioni.membroId;
@@ -204,7 +215,8 @@ export function conguagliDaRegistrare(): Movimento[] {
   const mioConto = io ? contoAnticipi(io, fam.conti)?.id : undefined;
   if (!io || !mioConto) return [];
   const fatti = new Set(pers.movimenti.filter((m) => m.conguaglioId && !m.eliminato).map((m) => m.conguaglioId));
-  return fam.movimenti.filter((m) => !m.eliminato && !fatti.has(m.id) && (
+  // «pers-…»: specchi dei miei movimenti personali, già registrati da me.
+  return fam.movimenti.filter((m) => !m.eliminato && !fatti.has(m.id) && !m.id.startsWith('pers-') && (
     (m.causale === 'conguaglio' && (m.contoId === mioConto || m.contoDestId === mioConto)) || componenteDi(m) === io));
 }
 
@@ -218,7 +230,7 @@ export type VersoComponente = 'rimborso' | 'restituzione';
 export function componenteDi(m: Movimento): string | undefined {
   const fam = storeFamiglia.get();
   if (m.causale === 'rimborso_componente') return fam.conti.find((c) => c.id === m.contoDestId)?.membro;
-  if (m.causale === 'restituzione_contributo') return fam.impostazioni.membri?.find((x) => idContributo(x.id) === m.categoriaId)?.id;
+  if (m.causale === 'restituzione_contributo' || m.causale === 'contributo_componente') return fam.impostazioni.membri?.find((x) => idContributo(x.id) === m.categoriaId)?.id;
   return undefined;
 }
 
@@ -244,6 +256,12 @@ export async function bonificoAComponente(o: { membroId: string; modo: VersoComp
 export async function registraDallaFamiglia(m: Movimento, contoPersonaleId: string | undefined) {
   if (!contoPersonaleId) return;
   const prima = storePersonale.get().movimenti.find((x) => x.id === `${m.id}-p`);
+  if (m.causale === 'contributo_componente') {
+    // Contributo registrato nella Famiglia: esce dal mio conto (non si rispecchia di nuovo: ha conguaglioId).
+    await storePersonale.salvaMovimento({ id: `${m.id}-p`, creatoIl: prima?.creatoIl, data: m.data, tipo: 'giroconto', importo: r2(Math.abs(m.importo)), contoId: contoPersonaleId,
+      causale: 'contributo_famiglia', contoFamigliaId: m.contoId, conguaglioId: m.id, descrizione: m.descrizione || 'Contributo alla Famiglia' } as Movimento);
+    return;
+  }
   await storePersonale.salvaMovimento({
     id: `${m.id}-p`, creatoIl: prima?.creatoIl, data: m.data, tipo: 'giroconto', importo: r2(Math.abs(m.importo)), contoId: '', contoDestId: contoPersonaleId,
     causale: 'dalla_famiglia', conguaglioId: m.id,
@@ -346,4 +364,53 @@ export function categoriaFamigliaProposta(categoriaPersonale: Categoria | undefi
     if (v > punti) { punti = v; migliore = c.id; }
   }
   return migliore;
+}
+
+// ---------- Conti dell'altra contabilità nei moduli ----------
+// Nei moduli (movimento, ricorrente, estratto conto) i conti della Famiglia compaiono come «f:<id>» nella contabilità
+// personale, e i componenti come «membro:<id>» nella Famiglia. Prima del salvataggio diventano movimenti normali.
+export const PREFISSO_FAMIGLIA = 'f:';
+export const PREFISSO_MEMBRO = 'membro:';
+
+/** Personale. Verso un conto della Famiglia = contributo; da un conto della Famiglia = rimborso o restituzione ricevuti. */
+export function normalizzaPersonale<T extends Partial<Movimento>>(m: T): T {
+  if (m.tipo !== 'giroconto') return m;
+  if (m.contoDestId?.startsWith(PREFISSO_FAMIGLIA)) {
+    return { ...m, contoDestId: undefined, contoFamigliaId: m.contoDestId.slice(2), causale: 'contributo_famiglia' };
+  }
+  if (m.contoId?.startsWith(PREFISSO_FAMIGLIA)) {
+    return { ...m, contoId: '', contoFamigliaId: m.contoId.slice(2), causale: m.causale === 'rimborso_componente' ? 'rimborso_componente' : 'restituzione_contributo' };
+  }
+  return m;
+}
+
+/** Famiglia. Verso il conto personale di un componente: rimborso di spese anticipate o restituzione di contributi. */
+export function normalizzaFamiglia<T extends Partial<Movimento>>(m: T): T {
+  if (m.tipo === 'giroconto' && m.contoId?.startsWith(PREFISSO_MEMBRO) && m.contoDestId && !m.contoDestId.startsWith(PREFISSO_MEMBRO)) {
+    // Dal conto personale di un componente a un conto della Famiglia: è un suo contributo.
+    const membro = m.contoId.slice(PREFISSO_MEMBRO.length);
+    return { ...m, tipo: 'entrata', contoId: m.contoDestId, contoDestId: undefined, categoriaId: idContributo(membro), causale: 'contributo_componente', descrizione: m.descrizione || `Contributo ${nomeMembro(membro)}` };
+  }
+  if (m.tipo !== 'giroconto' || !m.contoDestId?.startsWith(PREFISSO_MEMBRO)) return m;
+  const membro = m.contoDestId.slice(PREFISSO_MEMBRO.length);
+  const nome = nomeMembro(membro);
+  if (m.causale === 'rimborso_componente') {
+    const ant = contoAnticipi(membro, storeFamiglia.get().conti);
+    return { ...m, contoDestId: ant?.id, descrizione: m.descrizione || `Rimborso spese anticipate a ${nome}` };
+  }
+  return { ...m, tipo: 'entrata', importo: -Math.abs(m.importo ?? 0), contoDestId: undefined, categoriaId: idContributo(membro), causale: 'restituzione_contributo', descrizione: m.descrizione || `Restituzione contributo a ${nome}` };
+}
+
+/** Per i moduli: il valore «Da» / «A» di un movimento già salvato, con i conti dell'altra contabilità. */
+export function contiNelModulo(m: Movimento, contabilita: 'personale' | 'famiglia'): { da: string; a: string } {
+  if (contabilita === 'personale' && m.tipo === 'giroconto' && m.contoFamigliaId) {
+    if (m.causale === 'contributo_famiglia' && !m.contoDestId) return { da: m.contoId, a: PREFISSO_FAMIGLIA + m.contoFamigliaId };
+    if (!m.contoId && !m.conguaglioId && (m.causale === 'rimborso_componente' || m.causale === 'restituzione_contributo')) return { da: PREFISSO_FAMIGLIA + m.contoFamigliaId, a: m.contoDestId ?? '' };
+  }
+  if (contabilita === 'famiglia') {
+    const membro = componenteDi(m);
+    if (membro && m.causale === 'contributo_componente') return { da: PREFISSO_MEMBRO + membro, a: m.contoId };
+    if (membro) return { da: m.contoId, a: PREFISSO_MEMBRO + membro };
+  }
+  return { da: m.contoId, a: m.contoDestId ?? '' };
 }

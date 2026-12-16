@@ -75,7 +75,10 @@ export class Store {
   onSalvati: (movimenti: Movimento[]) => void = () => {};
   // Famiglia: chi registra (il componente di questo telefono); resta quello originale nelle modifiche.
   autore: () => string | undefined = () => undefined;
+  // Prima di salvare: traduce i conti dell'altra contabilità scelti nei moduli (f:… conto della Famiglia, membro:… componente).
+  normalizza: <T extends Partial<Movimento>>(m: T) => T = (m) => m;
   private conAutore<T extends { id?: string; autore?: string }>(m: T): T {
+    m = this.normalizza(m as Partial<Movimento>) as unknown as T;
     if (this.contabilita !== 'famiglia') return m;
     const prima = m.id ? this.stato.movimenti.find((x) => x.id === m.id)?.autore : undefined;
     const autore = m.autore ?? prima ?? this.autore();

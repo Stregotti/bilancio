@@ -78,7 +78,10 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'giroconto', titolo: 'Giroconto e causali', righe: [
         'Spostamento tra due tuoi conti: non è né spesa né entrata.',
         'Con la causale **Contributo Famiglia** il versamento sul conto comune conta nella riga Contributi Famiglia del Bilancio ed entra nella Famiglia come entrata.',
-        "Scegli in «**Arriva sul conto della Famiglia**» il conto che riceve i soldi. Se arriva da estratto conto o da un ricorrente, l'app sceglie il conto nominato nella descrizione (es. «Intesa») o quello del contributo precedente simile; per correggerlo apri il movimento e cambia il conto.",
+        "Nei campi **Da** e **A** trovi anche i **conti della Famiglia** (es. «Intesa (Famiglia)»), qui, nelle spese ricorrenti e nell'import dell'estratto conto.",
+        "**Verso** un conto della Famiglia il giroconto conta sempre come **contributo alla Famiglia**, qualunque causale; **da** un conto della Famiglia al tuo scegli se è una restituzione di contributo o un rimborso di spese anticipate.",
+        "Entra da solo anche nella contabilità di Famiglia, sul conto scelto.",
+        "Per i contributi vecchi registrati verso un tuo conto, l'app sceglie il conto della Famiglia nominato nella descrizione (es. «Intesa») o quello del contributo precedente simile; puoi cambiarlo in «Arriva sul conto della Famiglia».",
       ] },
       { id: 'carte', titolo: 'Pagamenti con carta', righe: [
         "Si registrano sul conto della carta; l'addebito mensile sul conto corrente lo prevede l'app (vedi Altro → Conti e carte).",
@@ -237,10 +240,11 @@ export const ISTRUZIONI: Capitolo[] = [
         'Il registro delle spese di Famiglia (categorie, budget, storico) non cambia.',
       ] },
       { id: 'bonifico', titolo: 'Bonifico a un componente', righe: [
-        'Nella Famiglia: **+** → **Giroconto**, «Da» il conto della Famiglia, «A» → **Conto personale di…** e scegli chi lo riceve.',
+        'Nella Famiglia: **+** → **Giroconto**, «Da» il conto della Famiglia, «A» → **Conto personale di…** e scegli chi lo riceve. Al contrario, «Da» → **Conto personale di…** registra un suo **contributo** alla Famiglia.',
         '**Restituzione contributo**: soldi che tornano a uno di voi; riducono i suoi contributi alla Famiglia.',
         '**Rimborso spese anticipate**: la Famiglia rimborsa spese comuni pagate da uno di voi; cala il suo credito nel **Saldo tra voi**.',
-        'Se lo ricevi tu, scegli il tuo conto e il movimento entra anche nella tua contabilità personale; se lo riceve l\'altro componente, lo troverà in **Da fare**.',
+        'Se il conto personale è il tuo, scegli quale e il movimento entra anche nella tua contabilità personale; se è dell\'altro componente, lo troverà in **Da fare**.',
+        'Puoi fare lo stesso dal Personale (scegliendo un conto della Famiglia), nelle spese ricorrenti e nell\'import dell\'estratto conto.',
       ], visibile: (c) => c.famiglia },
       { id: 'regola', titolo: 'Rimborso e abbuono', righe: [
         "In alternativa al saldo tra voi, per un componente: **Rimborsa** (la Famiglia restituisce i soldi dal conto comune) oppure **Abbuona** (le spese restano un suo contributo). In entrambi i casi escono dal saldo tra voi.",

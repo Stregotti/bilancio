@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { storeFamiglia, storePersonale, useContabilita, useStato } from './data/store';
 import { registraDebiti } from './data/patrimonio';
-import { allineaFamiglia } from './data/famiglia';
+import { allineaFamiglia, normalizzaFamiglia, normalizzaPersonale } from './data/famiglia';
 import { Nav, Toast, useRotta } from './ui/comuni';
 import { Home } from './screens/Home';
 import { Inserimento } from './screens/Inserimento';
@@ -85,6 +85,8 @@ const aggiornaDebiti = () => registraDebiti([...storePersonale.get().patrimonio,
 storePersonale.subscribe(aggiornaDebiti);
 storeFamiglia.subscribe(aggiornaDebiti);
 storeFamiglia.autore = () => storePersonale.get().impostazioni.membroId;
+storePersonale.normalizza = normalizzaPersonale;
+storeFamiglia.normalizza = normalizzaFamiglia;
 storePersonale.onSalvati = (ms) => { allineaFamiglia(ms).catch((e) => console.warn('Allineamento Famiglia non riuscito', e)); };
 avviaSincronizzazioneAutomatica();
 createRoot(document.getElementById('root')!).render(<App />);

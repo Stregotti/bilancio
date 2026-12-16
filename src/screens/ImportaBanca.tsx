@@ -1,6 +1,8 @@
 // Import dei movimenti dal file della banca: file → (formato) → revisione → import → verifica del saldo.
 import { useMemo, useState, type ReactNode } from 'react';
-import { store, useStato } from '../data/store';
+import { store, useContabilita, useStato, useStatoDi } from '../data/store';
+import { MotivoBonifico, OpzioniContiAltri } from '../ui/ContiAltri';
+import { PREFISSO_FAMIGLIA, PREFISSO_MEMBRO } from '../data/famiglia';
 import type { Conto, Movimento } from '../data/types';
 import { euro, euroVisibile, MESI_BREVI, saldoConto } from '../data/calc';
 import { Icona, Info, toast, vai } from '../ui/comuni';
@@ -235,7 +237,8 @@ function Revisione({ fase, testata, indietro, fatto }: {
   }
 
   const nomeCat = new Map(s.categorie.map((c) => [c.id, c.nome]));
-  const nomeConto = new Map(s.conti.map((c) => [c.id, c.nome]));
+  const famC = useStatoDi('famiglia').conti;
+  const nomeConto = new Map([...s.conti.map((c) => [c.id, c.nome] as const), ...famC.map((c) => ['f:' + c.id, `${c.nome} (Famiglia)`] as const)]);
   const etichetta = (r: RigaBanca) => {
     const a = abbinamenti[r.n];
     if (a.stato !== 'nuova' && !forza.has(r.n)) {
@@ -322,6 +325,10 @@ function SchedaRiga({ r, c, conto, abb, forzata, simili, chiudi, applica, altern
   const presente = abb.stato !== 'nuova' && !forzata;
   const m = abb.movimentoId ? s.movimenti.find((x) => x.id === abb.movimentoId) : undefined;
   const rett = azione === 'spesa' ? r.importo > 0 : azione === 'entrata' ? r.importo < 0 : false;
+  const contab = useContabilita();
+  // Giroconto con un conto dell'altra contabilità (conto della Famiglia, o conto personale di un componente).
+  const altro = contoAltroId.startsWith(PREFISSO_FAMIGLIA) || contoAltroId.startsWith(PREFISSO_MEMBRO);
+  const conMotivo = altro && ((contab === 'personale' && r.importo > 0) || (contab === 'famiglia' && r.importo < 0));
 
   function conferma() {
     if ((azione === 'spesa' || azione === 'entrata') && !categoriaId) return toast('Scegli la categoria');
@@ -375,13 +382,16 @@ function SchedaRiga({ r, c, conto, abb, forzata, simili, chiudi, applica, altern
                   <select value={contoAltroId} onChange={(e) => setContoAltroId(e.target.value)}>
                     <option value="">Scegli…</option>
                     {s.conti.filter((x) => x.id !== conto.id && (x.attivo || x.id === contoAltroId)).map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
+                    <OpzioniContiAltri contabilita={contab} />
                   </select>
                 </label>
-                <div className="chips">
+                {conMotivo && <MotivoBonifico valore={causale === 'rimborso_componente' ? 'rimborso' : 'restituzione'} onCambia={(v) => setCausale(v === 'rimborso' ? 'rimborso_componente' : 'restituzione_contributo')} />}
+                {altro && !conMotivo && <div className="small muted">{contab === 'personale' ? 'Verso un conto della Famiglia: conta come contributo alla Famiglia.' : 'Dal conto personale di un componente: è un suo contributo alla Famiglia.'}</div>}
+                {!altro && <div className="chips">
                   {([['addebito_carta', 'Addebito carta'], ['contributo_famiglia', 'Contributo Famiglia'], ['prelievo', 'Prelievo'], ['altro', 'Altro']] as const).map(([v, t]) => (
                     <button type="button" key={v} className="chip" aria-pressed={causale === v} onClick={() => setCausale(v)}>{t}</button>
                   ))}
-                </div>
+                </div>}
               </>
             )}
             {azione !== 'salta' && <label className="campo">Descrizione<input value={descrizione} onChange={(e) => setDescrizione(e.target.value)} /></label>}

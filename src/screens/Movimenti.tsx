@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { store, useStato } from '../data/store';
+import { store, useStato, useStatoDi } from '../data/store';
 import { daIso, euro, euroSegno, nelPeriodo, oggi, periodoDi, spostaPeriodo, MESI } from '../data/calc';
 import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
 
@@ -14,7 +14,9 @@ export function Movimenti({ soloComuni }: { soloComuni: boolean }) {
   const p = spostaPeriodo(periodoDi(oggi(), g), delta, g);
   const nomeCat = new Map(s.categorie.map((c) => [c.id, c.nome]));
   const conNota = new Set(s.note.filter((n) => !n.eliminato && n.collegamento === 'movimento').map((n) => n.collegatoA));
-  const nomeConto = new Map(s.conti.map((c) => [c.id, c.nome]));
+  const famConti = useStatoDi('famiglia').conti;
+  const nomeConto = new Map([...s.conti.map((c) => [c.id, c.nome] as const), ...famConti.map((c) => ['f:' + c.id, `${c.nome} (Famiglia)`] as const)]);
+  const lato = (id: string | undefined, m: { contoFamigliaId?: string }) => nomeConto.get(id || (m.contoFamigliaId ? 'f:' + m.contoFamigliaId : '')) ?? '';
 
   const lista = useMemo(() => {
     const t = testo.trim().toLowerCase();
@@ -74,7 +76,7 @@ export function Movimenti({ soloComuni }: { soloComuni: boolean }) {
                       <div className="corpo">
                         <div className="titolo">{m.descrizione || nomeCat.get(m.categoriaId ?? '') || 'Giroconto'}{conNota.has(m.id) && <span className="muted" style={{ marginLeft: 6, verticalAlign: -3 }} aria-label="con nota"><Icona nome="nota" size={15} /></span>}</div>
                         <div className="sotto">
-                          {m.causale === 'dalla_famiglia' ? `Dalla Famiglia · ${nomeConto.get(m.contoDestId ?? '') ?? ''}` : m.causale === 'conguaglio_famiglia' ? `Conguaglio Famiglia · ${nomeConto.get(m.contoId || m.contoDestId || '') ?? ''}` : m.causale === 'conguaglio' ? 'Conguaglio tra i componenti' : m.causale === 'investimento' ? `Investimento · ${nomeConto.get(m.contoId) ?? ''}` : m.causale === 'disinvestimento' ? `Disinvestimento · ${nomeConto.get(m.contoDestId ?? '') ?? ''}` : m.tipo === 'giroconto' ? `${nomeConto.get(m.contoId)} → ${nomeConto.get(m.contoDestId ?? '')}` : `${nomeCat.get(m.categoriaId ?? '') ?? (m.comune ? 'Spesa comune (Famiglia)' : '')} · ${nomeConto.get(m.contoId) ?? ''}`}
+                          {m.causale === 'dalla_famiglia' ? `Dalla Famiglia · ${nomeConto.get(m.contoDestId ?? '') ?? ''}` : m.causale === 'conguaglio_famiglia' ? `Conguaglio Famiglia · ${nomeConto.get(m.contoId || m.contoDestId || '') ?? ''}` : m.causale === 'conguaglio' ? 'Conguaglio tra i componenti' : m.causale === 'investimento' ? `Investimento · ${nomeConto.get(m.contoId) ?? ''}` : m.causale === 'disinvestimento' ? `Disinvestimento · ${nomeConto.get(m.contoDestId ?? '') ?? ''}` : m.tipo === 'giroconto' ? `${lato(m.contoId, m)} → ${lato(m.contoDestId, m)}` : `${nomeCat.get(m.categoriaId ?? '') ?? (m.comune ? 'Spesa comune (Famiglia)' : '')} · ${nomeConto.get(m.contoId) ?? ''}`}
                           {m.comune ? ` · comune${(m.quotaComune ?? 1) < 1 ? ` ${Math.round((m.quotaComune ?? 1) * 100)}%` : ''}` : ''}
                         </div>
                       </div>
