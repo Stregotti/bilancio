@@ -18,10 +18,15 @@ function segna(chiave: string, valore: string) { try { localStorage.setItem(CHIA
 export async function notifica(titolo: string, testo: string, percorso = '', topic = storePersonale.get().impostazioni.ntfyTopic) {
   if (!topic) return false;
   const q = new URLSearchParams({ title: titolo, click: APP + '#/' + percorso, tags: 'moneybag' });
+  const url = `https://ntfy.sh/${encodeURIComponent(topic.trim())}?${q}`;
+  const conTempo = (init: RequestInit) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 10000); return fetch(url, { ...init, signal: c.signal }).finally(() => clearTimeout(t)); };
   try {
-    const r = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}?${q}`, { method: 'POST', body: testo });
+    const r = await conTempo({ method: 'POST', body: testo });
     return r.ok;
-  } catch { return false; }
+  } catch {
+    // Alcuni browser bloccano la risposta (CORS): la richiesta «opaca» arriva comunque a ntfy, ma non possiamo leggerne l'esito.
+    try { await conTempo({ method: 'POST', body: testo, mode: 'no-cors' }); return true; } catch { return false; }
+  }
 }
 
 export interface PrevisioneSaldo { saldo: number; minimo: number; data: string; stipendio: string; uscite: { data: string; testo: string; importo: number }[] }

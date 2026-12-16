@@ -451,7 +451,13 @@ function Notifiche() {
       </div>
       {prev && <div className="small muted">Oggi {euro(prev.saldo, true)}; punto più basso previsto prima dello stipendio ({prev.stipendio.split('-').reverse().slice(0, 2).join('/')}): <b>{euro(prev.minimo, true)}</b>.</div>}
       <button type="button" className="interruttore" aria-pressed={imp.avvisoBudget !== false} onClick={() => store.salvaImpostazioni({ avvisoBudget: imp.avvisoBudget === false })}><span className="traccia" />Avvisa quando una spesa supera il budget</button>
-      <button type="button" className="btn bordo" disabled={!topic} onClick={async () => { await store.salvaImpostazioni({ ntfyTopic: topic || undefined }); toast((await notifica('Bilancio: prova', 'Le notifiche dall\'app funzionano.', '', topic)) ? 'Notifica di prova inviata' : 'Invio non riuscito: controlla la connessione'); }}>Manda una notifica di prova</button>
+      <button type="button" className="btn bordo" onClick={async () => {
+        if (!topic) return toast('Scrivi prima l\'argomento ntfy');
+        toast('Invio della notifica di prova…');
+        store.salvaImpostazioni({ ntfyTopic: topic }).catch(() => {});
+        const ok = await notifica('Bilancio: prova', 'Le notifiche dall\'app funzionano.', '', topic);
+        toast(ok ? 'Inviata: deve arrivare sul telefono entro pochi secondi' : 'Invio non riuscito: controlla la connessione');
+      }}>Manda una notifica di prova</button>
     </div>
   );
 }
