@@ -11,7 +11,7 @@ export interface Movimento {
   contoId: string;
   contoDestId?: string; // solo giroconti
   categoriaId?: string; // spese ed entrate
-  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro' | 'investimento' | 'disinvestimento' | 'conguaglio' | 'conguaglio_famiglia'; // solo giroconti
+  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro' | 'investimento' | 'disinvestimento' | 'conguaglio' | 'conguaglio_famiglia' | 'rimborso_componente' | 'restituzione_contributo' | 'dalla_famiglia'; // giroconti (restituzione_contributo: entrata negativa della Famiglia)
   conguaglioId?: string; // personale: il conguaglio della Famiglia a cui corrisponde il bonifico
   posizioneId?: string; // investimento / disinvestimento: la posizione del Patrimonio
   descrizione?: string;

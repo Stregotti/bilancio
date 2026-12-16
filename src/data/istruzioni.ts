@@ -78,6 +78,7 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'giroconto', titolo: 'Giroconto e causali', righe: [
         'Spostamento tra due tuoi conti: non è né spesa né entrata.',
         'Con la causale **Contributo Famiglia** il versamento sul conto comune conta nella riga Contributi Famiglia del Bilancio ed entra nella Famiglia come entrata.',
+        "Scegli in «**Arriva sul conto della Famiglia**» il conto che riceve i soldi. Se arriva da estratto conto o da un ricorrente, l'app sceglie il conto nominato nella descrizione (es. «Intesa») o quello del contributo precedente simile; per correggerlo apri il movimento e cambia il conto.",
       ] },
       { id: 'carte', titolo: 'Pagamenti con carta', righe: [
         "Si registrano sul conto della carta; l'addebito mensile sul conto corrente lo prevede l'app (vedi Altro → Conti e carte).",
@@ -235,6 +236,12 @@ export const ISTRUZIONI: Capitolo[] = [
         "Nel Bilancio personale le spese anticipate contano come contributo alla Famiglia; il bonifico di conguaglio aumenta il contributo di chi paga e riduce quello di chi riceve.",
         'Il registro delle spese di Famiglia (categorie, budget, storico) non cambia.',
       ] },
+      { id: 'bonifico', titolo: 'Bonifico a un componente', righe: [
+        'Nella Famiglia: **+** → **Giroconto**, «Da» il conto della Famiglia, «A» → **Conto personale di…** e scegli chi lo riceve.',
+        '**Restituzione contributo**: soldi che tornano a uno di voi; riducono i suoi contributi alla Famiglia.',
+        '**Rimborso spese anticipate**: la Famiglia rimborsa spese comuni pagate da uno di voi; cala il suo credito nel **Saldo tra voi**.',
+        'Se lo ricevi tu, scegli il tuo conto e il movimento entra anche nella tua contabilità personale; se lo riceve l\'altro componente, lo troverà in **Da fare**.',
+      ], visibile: (c) => c.famiglia },
       { id: 'regola', titolo: 'Rimborso e abbuono', righe: [
         "In alternativa al saldo tra voi, per un componente: **Rimborsa** (la Famiglia restituisce i soldi dal conto comune) oppure **Abbuona** (le spese restano un suo contributo). In entrambi i casi escono dal saldo tra voi.",
       ] },

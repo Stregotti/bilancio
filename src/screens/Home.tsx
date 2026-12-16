@@ -52,7 +52,7 @@ export function Home() {
     const sv = saldoTraVoi();
     if (sv.importo > 0 && sv.importo >= sv.soglia) daFare.push({ titolo: 'Sbilancio tra voi', sotto: `${sv.da!.nome} deve ${euro(sv.importo)} a ${sv.a!.nome}`, azione: 'Vedi', vai: 'altro/regola' });
     const cg = conguagliDaRegistrare();
-    if (cg.length) daFare.push({ titolo: 'Bonifico di conguaglio', sotto: `${euro(cg[0].importo)} da registrare sul tuo conto`, azione: 'Registra', vai: 'altro/regola' });
+    if (cg.length) daFare.push({ titolo: cg[0].causale === 'conguaglio' ? 'Bonifico di conguaglio' : 'Bonifico dalla Famiglia', sotto: `${euro(Math.abs(cg[0].importo))} da registrare sul tuo conto`, azione: 'Registra', vai: 'altro/regola' });
   }
   if (s.conti.length === 0) daFare.push({ titolo: 'Aggiungi i tuoi conti', sotto: 'Conti correnti, carte, contanti', azione: 'Apri', vai: 'altro/conti' });
   if (!s.drive.collegato) daFare.push({ titolo: 'Collega Google Drive', sotto: 'Per salvare i dati e usarli su più dispositivi', azione: 'Apri', vai: 'altro/drive' });
