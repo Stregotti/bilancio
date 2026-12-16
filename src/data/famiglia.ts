@@ -21,7 +21,7 @@ export const nomeMembro = (id?: string) => storeFamiglia.get().impostazioni.memb
 
 /**
  * Conto della Famiglia su cui arriva un mio contributo. Se non l'ho scelto (es. giroconto da estratto conto o ricorrente):
- * il conto nominato nel testo del movimento (es. «Intesa»), altrimenti quello del contributo precedente simile
+ * il conto nominato nel testo del movimento (es. «Conto casa»), altrimenti quello del contributo precedente simile
  * (stesso conto di partenza e stessa descrizione o stesso importo), altrimenti il primo conto della Famiglia.
  */
 export function contoFamigliaPerContributo(m: Movimento): string | undefined {

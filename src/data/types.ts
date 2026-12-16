@@ -165,7 +165,8 @@ export interface Impostazioni {
   sogliaConguaglio?: number; // Famiglia: sbilancio tra i componenti oltre il quale compare in Da fare
   membroId?: string; // Personale: quale componente della Famiglia sono io // formati dei file, regole di classificazione
   nonDoppioni?: string[]; // Famiglia: coppie di movimenti segnate come «non sono doppioni» (id1|id2)
-  ntfyTopic?: string; // Personale: argomento ntfy per le notifiche sul telefono (lo stesso dello script delle email)
+  ntfyTopic?: string; // non più usato nel prodotto (notifiche esterne con ntfy dell'app personale)
+  notifiche?: boolean; // Personale: notifiche sul dispositivo attive (saldo sotto soglia, budget superato)
   avvisoSaldo?: { contoId: string; soglia: number }; // Personale: avvisa se prima dello stipendio il conto rischia di scendere sotto la soglia
   avvisoBudget?: boolean; // Personale: avvisa quando una spesa fa superare il budget del mese
 }

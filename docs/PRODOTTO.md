@@ -57,7 +57,14 @@ Nato dal ramo `main` il 6 dicembre 2026 (versione con rate dei mutui intere tra 
 | Client ID del progetto Google personale | `src/google/config.ts` | Togliere |
 | Testi solo in italiano, euro fisso | ovunque | Tappa 2 |
 
-Fatto: i dati di esempio usano cifre inventate e diverse da quelle reali.
+Fatto:
+- i dati di esempio usano cifre inventate e diverse da quelle reali;
+- 16 dicembre 2026: portate da `main` le 14 novità dall'8 al 16 dicembre (Famiglia stile Tricount e conguagli,
+  giroconti tra contabilità, operazioni sul Patrimonio, vincolato per i figli, budget modificabile, notifiche,
+  acquisti online dalle email). Le notifiche nel prodotto sono generate dall'app sul dispositivo, senza ntfy;
+  negli esempi delle istruzioni il nome di banca reale è sostituito da «Conto casa».
+
+Prossimo passo: sfoltire le funzioni troppo legate al caso personale, separandole da quelle utili a chiunque.
 
 ## Domande aperte
 - Famiglia senza server: file condiviso in una cartella iCloud/Drive comune, condivisione nativa di iCloud

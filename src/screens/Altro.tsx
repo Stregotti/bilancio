@@ -29,7 +29,7 @@ import { caricaSuDrive } from '../google/foglio';
 import { tokenValido } from '../google/auth';
 import { DettaglioCopertura, useCopertura } from './Copertura';
 import { Fragment } from 'react';
-import { notifica, previsioneSaldo } from '../data/avvisi';
+import { chiediPermessoNotifiche, notifica, notificheSupportate, notifichePermesse, previsioneSaldo } from '../data/avvisi';
 import type { Pacchetto } from '../data/store';
 
 declare const __DATA_BUILD__: string;
@@ -423,11 +423,11 @@ function Impostazioni() {
   );
 }
 
-// ---------- Notifiche sul telefono (ntfy) ----------
+// ---------- Notifiche sul telefono (generate dall'app, nessun servizio esterno) ----------
 function Notifiche() {
   const s = useStato();
   const imp = s.impostazioni;
-  const [topic, setTopic] = useState(imp.ntfyTopic ?? '');
+  const attive = !!imp.notifiche && notifichePermesse();
   const [soglia, setSoglia] = useState(String(imp.avvisoSaldo?.soglia ?? 500));
   const conti = s.conti.filter((c) => c.attivo && c.tipo !== 'carta' && c.tipo !== 'temporaneo');
   const prev = imp.avvisoSaldo?.contoId ? previsioneSaldo(imp.avvisoSaldo.contoId) : null;
@@ -435,9 +435,13 @@ function Notifiche() {
   return (
     <div className="sezione" style={{ gap: 10 }}>
       <b style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>Notifiche sul telefono<Info a="altro/notifiche" piccola /></b>
-      <label className="campo">Argomento ntfy (lo stesso dello script delle email)
-        <input value={topic} onChange={(e) => setTopic(e.target.value.trim())} onBlur={() => store.salvaImpostazioni({ ntfyTopic: topic || undefined })} placeholder="es. bilancio-…" autoCapitalize="off" autoCorrect="off" />
-      </label>
+      <button type="button" className="interruttore" aria-pressed={attive} disabled={!notificheSupportate()} onClick={async () => {
+        if (attive) return store.salvaImpostazioni({ notifiche: false });
+        const ok = await chiediPermessoNotifiche();
+        if (!ok) return toast('Notifiche non permesse: attivale nelle impostazioni del telefono');
+        await store.salvaImpostazioni({ notifiche: true });
+      }}><span className="traccia" />Notifiche su questo dispositivo</button>
+      {!notificheSupportate() && <div className="small muted">Questo browser non supporta le notifiche; sul telefono aggiungi l'app alla schermata Home.</div>}
       <div className="due">
         <label className="campo">Avvisa se prima dello stipendio
           <select value={imp.avvisoSaldo?.contoId ?? ''} onChange={(e) => salvaSoglia(e.target.value || undefined)}>
@@ -451,12 +455,9 @@ function Notifiche() {
       </div>
       {prev && <div className="small muted">Oggi {euro(prev.saldo, true)}; punto più basso previsto prima dello stipendio ({prev.stipendio.split('-').reverse().slice(0, 2).join('/')}): <b>{euro(prev.minimo, true)}</b>.</div>}
       <button type="button" className="interruttore" aria-pressed={imp.avvisoBudget !== false} onClick={() => store.salvaImpostazioni({ avvisoBudget: imp.avvisoBudget === false })}><span className="traccia" />Avvisa quando una spesa supera il budget</button>
-      <button type="button" className="btn bordo" onClick={async () => {
-        if (!topic) return toast('Scrivi prima l\'argomento ntfy');
-        toast('Invio della notifica di prova…');
-        store.salvaImpostazioni({ ntfyTopic: topic }).catch(() => {});
-        const ok = await notifica('Bilancio: prova', 'Le notifiche dall\'app funzionano.', '', topic);
-        toast(ok ? 'Inviata: deve arrivare sul telefono entro pochi secondi' : 'Invio non riuscito: controlla la connessione');
+      <button type="button" className="btn bordo" disabled={!attive} onClick={async () => {
+        const ok = await notifica('Bilancio: prova', 'Le notifiche dall\'app funzionano.');
+        toast(ok ? 'Inviata: deve comparire subito' : 'Invio non riuscito: controlla i permessi delle notifiche');
       }}>Manda una notifica di prova</button>
     </div>
   );

@@ -40,3 +40,13 @@ self.addEventListener('fetch', (event) => {
   // Risorse dell'app: prima la cache.
   event.respondWith(caches.match(event.request).then((hit) => hit || fetch(event.request)));
 });
+
+// Tocco su una notifica dell'app: riapre l'app sulla pagina indicata.
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || './', self.registration.scope).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((finestre) => {
+    for (const f of finestre) { if ('focus' in f) { f.navigate?.(url); return f.focus(); } }
+    return self.clients.openWindow(url);
+  }));
+});

@@ -78,10 +78,10 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'giroconto', titolo: 'Giroconto e causali', righe: [
         'Spostamento tra due tuoi conti: non è né spesa né entrata.',
         'Con la causale **Contributo Famiglia** il versamento sul conto comune conta nella riga Contributi Famiglia del Bilancio ed entra nella Famiglia come entrata.',
-        "Nei campi **Da** e **A** trovi anche i **conti della Famiglia** (es. «Intesa (Famiglia)»), qui, nelle spese ricorrenti e nell'import dell'estratto conto.",
+        "Nei campi **Da** e **A** trovi anche i **conti della Famiglia** (es. «Conto casa (Famiglia)»), qui, nelle spese ricorrenti e nell'import dell'estratto conto.",
         "**Verso** un conto della Famiglia il giroconto conta sempre come **contributo alla Famiglia**, qualunque causale; **da** un conto della Famiglia al tuo scegli se è una restituzione di contributo o un rimborso di spese anticipate.",
         "Entra da solo anche nella contabilità di Famiglia, sul conto scelto.",
-        "Per i contributi vecchi registrati verso un tuo conto, l'app sceglie il conto della Famiglia nominato nella descrizione (es. «Intesa») o quello del contributo precedente simile; puoi cambiarlo in «Arriva sul conto della Famiglia».",
+        "Per i contributi vecchi registrati verso un tuo conto, l'app sceglie il conto della Famiglia nominato nella descrizione (es. «Conto casa») o quello del contributo precedente simile; puoi cambiarlo in «Arriva sul conto della Famiglia».",
       ] },
       { id: 'carte', titolo: 'Pagamenti con carta', righe: [
         "Si registrano sul conto della carta; l'addebito mensile sul conto corrente lo prevede l'app (vedi Altro → Conti e carte).",
@@ -277,9 +277,8 @@ export const ISTRUZIONI: Capitolo[] = [
         'Macro e sottocategorie di spesa ed entrata; si rinominano, si disattivano (restano nello storico) o si aggiungono.',
       ] },
       { id: 'notifiche', titolo: 'Notifiche sul telefono', righe: [
-        "Arrivano con l'app **ntfy**: in **Altro → Impostazioni → Notifiche** scrivi lo stesso argomento dello script delle email e prova con «Manda una notifica di prova».",
+        "Le genera l'app sul telefono, senza servizi esterni: in **Altro → Impostazioni → Notifiche** attiva «Notifiche su questo dispositivo», concedi il permesso e prova con «Manda una notifica di prova».",
         "**Dall'app, subito dopo un movimento:** se il conto scelto rischia di scendere sotto la soglia **prima del prossimo stipendio** (contando addebiti delle carte e ricorrenti in arrivo), e se una spesa fa **superare il budget** del mese.",
-        "**Dallo script, ogni ora anche ad app chiusa:** nuove spese dalle email, spese ricorrenti da confermare arrivate a scadenza, addebiti delle carte da registrare, bonifici dalla Famiglia o di conguaglio da registrare, possibili doppioni nelle spese di Famiglia.",
         'Ogni avviso arriva una volta sola; il saldo torna ad avvisarti se peggiora ancora di oltre 50 €.',
       ] },
       { id: 'ricorrenti', titolo: 'Spese ricorrenti', righe: [

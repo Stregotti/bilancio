@@ -1,32 +1,38 @@
-// Notifiche sul telefono (app ntfy) che partono dall'app, subito dopo un movimento registrato:
+// Notifiche sul telefono generate dall'app stessa, subito dopo un movimento registrato (nessun servizio esterno:
+// i testi con saldi e budget non escono dal dispositivo):
 // - rischio di saldo sotto la soglia sul conto scelto prima del prossimo stipendio;
 // - budget del mese superato (categoria o macro-categoria).
-// Le notifiche legate al calendario o all'altro componente (ricorrenti, addebiti carte, bonifici, doppioni) le manda
-// lo script del foglio Google, che gira anche ad app chiusa.
+// Nell'app per gli store diventeranno notifiche locali native; qui si usano le notifiche del browser.
 import { storePersonale } from './store';
 import type { Movimento } from './types';
 import { budgetVoce, contoEconomico, coperturaCarte, daIso, euro, giornoInizioPml, isoData, nelPeriodo, oggi, periodoDi, saldoConto, statoBudget } from './calc';
 import { scadenze } from './scadenze';
 
-const APP = 'https://stregotti.github.io/bilancio/';
 const CHIAVE_INVIATI = 'bilancio-avvisi-inviati';
 
 function inviati(): Record<string, string> { try { return JSON.parse(localStorage.getItem(CHIAVE_INVIATI) || '{}'); } catch { return {}; } }
 function segna(chiave: string, valore: string) { try { localStorage.setItem(CHIAVE_INVIATI, JSON.stringify({ ...inviati(), [chiave]: valore })); } catch { /* non indispensabile */ } }
 
-/** Manda una notifica con ntfy (richiesta semplice, senza intestazioni personalizzate). */
-export async function notifica(titolo: string, testo: string, percorso = '', topic = storePersonale.get().impostazioni.ntfyTopic) {
-  if (!topic) return false;
-  const q = new URLSearchParams({ title: titolo, click: APP + '#/' + percorso, tags: 'moneybag' });
-  const url = `https://ntfy.sh/${encodeURIComponent(topic.trim())}?${q}`;
-  const conTempo = (init: RequestInit) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), 10000); return fetch(url, { ...init, signal: c.signal }).finally(() => clearTimeout(t)); };
+/** Il dispositivo permette le notifiche? */
+export function notificheSupportate() { return typeof window !== 'undefined' && 'Notification' in window; }
+export function notifichePermesse() { return notificheSupportate() && Notification.permission === 'granted'; }
+
+/** Chiede il permesso al sistema; true se concesso. */
+export async function chiediPermessoNotifiche(): Promise<boolean> {
+  if (!notificheSupportate()) return false;
+  if (Notification.permission === 'granted') return true;
+  try { return (await Notification.requestPermission()) === 'granted'; } catch { return false; }
+}
+
+/** Mostra una notifica sul dispositivo (tramite il service worker se attivo, così il tocco riapre l'app). */
+export async function notifica(titolo: string, testo: string, percorso = '') {
+  if (!notifichePermesse()) return false;
+  const opzioni: NotificationOptions = { body: testo, tag: titolo, icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { url: './#/' + percorso } };
   try {
-    const r = await conTempo({ method: 'POST', body: testo });
-    return r.ok;
-  } catch {
-    // Alcuni browser bloccano la risposta (CORS): la richiesta «opaca» arriva comunque a ntfy, ma non possiamo leggerne l'esito.
-    try { await conTempo({ method: 'POST', body: testo, mode: 'no-cors' }); return true; } catch { return false; }
-  }
+    const reg = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+    if (reg) { await reg.showNotification(titolo, opzioni); return true; }
+  } catch { /* si prova senza service worker */ }
+  try { new Notification(titolo, opzioni); return true; } catch { return false; }
 }
 
 export interface PrevisioneSaldo { saldo: number; minimo: number; data: string; stipendio: string; uscite: { data: string; testo: string; importo: number }[] }
@@ -64,7 +70,7 @@ export function previsioneSaldo(contoId: string, oggiIso = oggi()): PrevisioneSa
 export async function controllaDopoSalvataggio(movimenti: Movimento[]) {
   const s = storePersonale.get();
   const imp = s.impostazioni;
-  if (!imp.ntfyTopic || !movimenti.some((m) => !m.eliminato)) return;
+  if (!imp.notifiche || !notifichePermesse() || !movimenti.some((m) => !m.eliminato)) return;
   // Saldo sotto la soglia prima dello stipendio: avvisa quando il rischio compare (una volta per periodo) e se peggiora.
   if (imp.avvisoSaldo?.contoId) {
     const p = previsioneSaldo(imp.avvisoSaldo.contoId);
