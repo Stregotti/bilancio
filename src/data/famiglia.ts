@@ -19,6 +19,26 @@ export const contiFamiglia = (conti: Conto[] = storeFamiglia.get().conti) => con
 
 export const nomeMembro = (id?: string) => storeFamiglia.get().impostazioni.membri?.find((m) => m.id === id)?.nome ?? '';
 
+/**
+ * Conto della Famiglia su cui arriva un mio contributo. Se non l'ho scelto (es. giroconto da estratto conto o ricorrente):
+ * il conto nominato nel testo del movimento (es. «Intesa»), altrimenti quello del contributo precedente simile
+ * (stesso conto di partenza e stessa descrizione o stesso importo), altrimenti il primo conto della Famiglia.
+ */
+export function contoFamigliaPerContributo(m: Movimento): string | undefined {
+  const conti = contiFamiglia();
+  if (m.contoFamigliaId && conti.some((c) => c.id === m.contoFamigliaId)) return m.contoFamigliaId;
+  const liquidi = conti.filter((c) => c.tipo !== 'temporaneo' && c.tipo !== 'carta');
+  const parole = (n: string) => n.toLowerCase().split(/[^a-z0-9àèéìòù]+/).filter((p) => p.length >= 3 && !['conto', 'famiglia', 'comune', 'corrente', 'banca'].includes(p));
+  const testo = new Set(parole(`${m.descrizione ?? ''} ${m.testoBanca ?? ''}`));
+  const perNome = liquidi.find((c) => parole(c.nome).some((p) => testo.has(p)));
+  if (perNome) return perNome.id;
+  const prec = storePersonale.get().movimenti
+    .filter((x) => !x.eliminato && x.id !== m.id && x.causale === 'contributo_famiglia' && x.contoFamigliaId && conti.some((c) => c.id === x.contoFamigliaId) && x.contoId === m.contoId)
+    .sort((a, b) => b.data.localeCompare(a.data));
+  const simile = prec.find((x) => (x.descrizione && x.descrizione === m.descrizione) || Math.abs(x.importo - m.importo) < 0.005) ?? prec[0];
+  return simile?.contoFamigliaId ?? (liquidi[0] ?? conti[0])?.id;
+}
+
 /** Movimento della Famiglia che rispecchia un movimento personale (o null se non serve). */
 function specchio(m: Movimento): Omit<Movimento, 'creatoIl' | 'modificatoIl'> | null {
   const io = storePersonale.get().impostazioni.membroId;
@@ -40,7 +60,7 @@ function specchio(m: Movimento): Omit<Movimento, 'creatoIl' | 'modificatoIl'> | 
     };
   }
   if (m.tipo === 'giroconto' && m.causale === 'contributo_famiglia') {
-    const conto = fam.conti.find((c) => c.id === m.contoFamigliaId) ?? contiFamiglia(fam.conti)[0];
+    const conto = fam.conti.find((c) => c.id === contoFamigliaPerContributo(m));
     if (!conto) return null;
     return {
       id: idSpecchio(m), data: m.data, tipo: 'entrata', importo: m.importo, contoId: conto.id,
@@ -160,6 +180,7 @@ export async function registraConguaglio(da: string, a: string, importo: number,
 
 /** La mia parte di un conguaglio già registrato nella Famiglia (bonifico in uscita o in entrata sul mio conto). */
 export async function registraMioConguaglio(m: Movimento, contoPersonaleId: string | undefined) {
+  if (m.causale === 'rimborso_componente' || m.causale === 'restituzione_contributo') return registraDallaFamiglia(m, contoPersonaleId);
   const pers = storePersonale.get();
   const fam = storeFamiglia.get();
   const io = pers.impostazioni.membroId;
@@ -179,10 +200,55 @@ export async function registraMioConguaglio(m: Movimento, contoPersonaleId: stri
 export function conguagliDaRegistrare(): Movimento[] {
   const pers = storePersonale.get();
   const fam = storeFamiglia.get();
-  const mioConto = pers.impostazioni.membroId ? contoAnticipi(pers.impostazioni.membroId, fam.conti)?.id : undefined;
-  if (!mioConto) return [];
-  const fatti = new Set(pers.movimenti.filter((m) => m.conguaglioId).map((m) => m.conguaglioId));
-  return fam.movimenti.filter((m) => !m.eliminato && m.causale === 'conguaglio' && (m.contoId === mioConto || m.contoDestId === mioConto) && !fatti.has(m.id));
+  const io = pers.impostazioni.membroId;
+  const mioConto = io ? contoAnticipi(io, fam.conti)?.id : undefined;
+  if (!io || !mioConto) return [];
+  const fatti = new Set(pers.movimenti.filter((m) => m.conguaglioId && !m.eliminato).map((m) => m.conguaglioId));
+  return fam.movimenti.filter((m) => !m.eliminato && !fatti.has(m.id) && (
+    (m.causale === 'conguaglio' && (m.contoId === mioConto || m.contoDestId === mioConto)) || componenteDi(m) === io));
+}
+
+// ---------- Bonifico dalla Famiglia a un componente ----------
+// «rimborso»: la Famiglia rimborsa spese anticipate (giroconto verso il conto «Anticipato da…»: cala il credito nel Saldo tra voi).
+// «restituzione»: la Famiglia restituisce contributi (entrata negativa sul contributo del componente).
+// Nella contabilità personale del componente entra un giroconto «dalla_famiglia» sul suo conto (contributo netto più basso).
+export type VersoComponente = 'rimborso' | 'restituzione';
+
+/** Il componente che riceve un bonifico dalla Famiglia (o undefined se il movimento non lo è). */
+export function componenteDi(m: Movimento): string | undefined {
+  const fam = storeFamiglia.get();
+  if (m.causale === 'rimborso_componente') return fam.conti.find((c) => c.id === m.contoDestId)?.membro;
+  if (m.causale === 'restituzione_contributo') return fam.impostazioni.membri?.find((x) => idContributo(x.id) === m.categoriaId)?.id;
+  return undefined;
+}
+
+export async function bonificoAComponente(o: { membroId: string; modo: VersoComponente; daContoId: string; importo: number; data: string; descrizione?: string; contoPersonaleId?: string; id?: string; creatoIl?: string }) {
+  const fam = storeFamiglia.get();
+  const nome = nomeMembro(o.membroId);
+  const id = o.id ?? `bonifico-${Date.now().toString(36)}`;
+  const importo = r2(Math.abs(o.importo));
+  let mov: Omit<Movimento, 'creatoIl' | 'modificatoIl'>;
+  if (o.modo === 'rimborso') {
+    const ant = contoAnticipi(o.membroId, fam.conti);
+    if (!ant) throw new Error(`Manca il conto «Anticipato da ${nome}» della Famiglia`);
+    mov = { id, data: o.data, tipo: 'giroconto', importo, contoId: o.daContoId, contoDestId: ant.id, causale: 'rimborso_componente', descrizione: o.descrizione || `Rimborso spese anticipate a ${nome}` };
+  } else {
+    mov = { id, data: o.data, tipo: 'entrata', importo: -importo, contoId: o.daContoId, categoriaId: idContributo(o.membroId), causale: 'restituzione_contributo', descrizione: o.descrizione || `Restituzione contributo a ${nome}` };
+  }
+  await storeFamiglia.salvaMovimento({ ...mov, creatoIl: o.creatoIl } as Movimento);
+  if (o.membroId === storePersonale.get().impostazioni.membroId && o.contoPersonaleId) await registraDallaFamiglia({ ...mov } as Movimento, o.contoPersonaleId);
+  return id;
+}
+
+/** La mia parte di un bonifico ricevuto dalla Famiglia: entra sul mio conto. */
+export async function registraDallaFamiglia(m: Movimento, contoPersonaleId: string | undefined) {
+  if (!contoPersonaleId) return;
+  const prima = storePersonale.get().movimenti.find((x) => x.id === `${m.id}-p`);
+  await storePersonale.salvaMovimento({
+    id: `${m.id}-p`, creatoIl: prima?.creatoIl, data: m.data, tipo: 'giroconto', importo: r2(Math.abs(m.importo)), contoId: '', contoDestId: contoPersonaleId,
+    causale: 'dalla_famiglia', conguaglioId: m.id,
+    descrizione: m.causale === 'rimborso_componente' ? 'Rimborso spese anticipate dalla Famiglia' : 'Restituzione contributo dalla Famiglia',
+  } as Movimento);
 }
 
 // ---------- Possibili doppioni nella Famiglia ----------

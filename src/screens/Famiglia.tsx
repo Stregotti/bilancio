@@ -179,11 +179,12 @@ function SaldoTraVoiScheda() {
         </>
       )}
       {daRegistrare.map((m) => {
-        const pago = contoAnticipi(io ?? '', fam.conti)?.id === m.contoId;
+        const dallaFam = m.causale === 'rimborso_componente' || m.causale === 'restituzione_contributo';
+        const pago = !dallaFam && contoAnticipi(io ?? '', fam.conti)?.id === m.contoId;
         const altro = fam.conti.find((c) => c.id === (pago ? m.contoDestId : m.contoId))?.membro ?? '';
         return (
           <div key={m.id} className="avviso-famiglia small" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <b>{pago ? `Bonifico di conguaglio a ${nome(altro)}` : `Bonifico di conguaglio da ${nome(altro)}`}: {euro(m.importo, true)} del {m.data.split('-').reverse().join('/')}</b>
+            <b>{dallaFam ? (m.causale === 'rimborso_componente' ? 'Rimborso spese anticipate dalla Famiglia' : 'Restituzione contributo dalla Famiglia') : pago ? `Bonifico di conguaglio a ${nome(altro)}` : `Bonifico di conguaglio da ${nome(altro)}`}: {euro(Math.abs(m.importo), true)} del {m.data.split('-').reverse().join('/')}</b>
             <label className="campo">{pago ? 'Dal tuo conto' : 'Sul tuo conto'}
               <select value={contoDa[m.id] ?? conto} onChange={(e) => setContoDa({ ...contoDa, [m.id]: e.target.value })}>{contiP.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
             </label>

@@ -137,6 +137,9 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
     } else if (m.tipo === 'giroconto' && m.causale === 'conguaglio_famiglia') {
       // Bonifico di conguaglio tra i componenti: chi paga contribuisce di più, chi riceve di meno.
       contributiFamiglia += m.contoId ? m.importo : -m.importo;
+    } else if (m.tipo === 'giroconto' && m.causale === 'dalla_famiglia') {
+      // Bonifico ricevuto dalla Famiglia (rimborso di spese anticipate o restituzione di contributi): contributo netto più basso.
+      contributiFamiglia -= m.importo;
     }
   }
   return { entrate, spese, contributiFamiglia, capitaleRimborsato, investitoPatrimonio, risparmio: entrate - spese - contributiFamiglia, perCategoria, perMacro };
@@ -289,6 +292,7 @@ export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categori
       if (m.comune) add(VOCE_COMUNI, m.importo * (m.quotaComune ?? 1));
     } else if (m.causale === 'contributo_famiglia') add(VOCE_CONTRIBUTI, m.importo);
     else if (m.causale === 'conguaglio_famiglia') add(VOCE_CONTRIBUTI, m.contoId ? m.importo : -m.importo);
+    else if (m.causale === 'dalla_famiglia') add(VOCE_CONTRIBUTI, -m.importo);
     else if (m.causale === 'investimento') add(VOCE_INVESTIMENTI, m.importo);
     else if (m.causale === 'disinvestimento') add(VOCE_DISINVESTIMENTI, m.importo);
   }

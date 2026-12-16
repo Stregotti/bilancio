@@ -1,7 +1,7 @@
 import { Info } from '../ui/comuni';
 import { useEffect, useMemo, useState } from 'react';
-import { contabilitaAttiva, useContabilita, useStatoDi } from '../data/store';
-import { categoriaFamigliaProposta, contiFamiglia, quoteFamiglia, ricordaAbbinamento } from '../data/famiglia';
+import { contabilitaAttiva, storePersonale, useContabilita, useStatoDi } from '../data/store';
+import { bonificoAComponente, categoriaFamigliaProposta, componenteDi, contiFamiglia, contoFamigliaPerContributo, quoteFamiglia, ricordaAbbinamento, type VersoComponente } from '../data/famiglia';
 import { famigliaImpostata } from '../data/sync';
 import { NoteCollegate } from './Note';
 import { store, useStato } from '../data/store';
@@ -22,12 +22,19 @@ export function Inserimento({ id }: { id?: string | null }) {
   const conti = s.conti.filter((c) => c.attivo);
   const predefinito = s.impostazioni.contoPredefinitoId && conti.some((c) => c.id === s.impostazioni.contoPredefinitoId) ? s.impostazioni.contoPredefinitoId : conti[0]?.id ?? '';
 
-  const [tipo, setTipo] = useState<TipoMovimento>(esistente?.tipo ?? 'spesa');
+  // Bonifico dalla Famiglia a un componente (rimborso di spese anticipate o restituzione di contributi).
+  const membroEsistente = esistente ? componenteDi(esistente) : undefined;
+  const [tipo, setTipo] = useState<TipoMovimento>(membroEsistente ? 'giroconto' : esistente?.tipo ?? 'spesa');
   const [cifre, setCifre] = useState(esistente ? String(Math.round(Math.abs(esistente.importo) * 100)) : '');
-  const [rettifica, setRettifica] = useState((esistente?.importo ?? 0) < 0);
+  const [rettifica, setRettifica] = useState(!membroEsistente && (esistente?.importo ?? 0) < 0);
+  const [modoComp, setModoComp] = useState<VersoComponente>(esistente?.causale === 'rimborso_componente' ? 'rimborso' : 'restituzione');
+  const pers = useStatoDi('personale');
+  const contiMiei = pers.conti.filter((c) => c.attivo && c.tipo !== 'carta' && c.tipo !== 'temporaneo');
+  const mioSpecchio = esistente ? pers.movimenti.find((m) => m.id === `${esistente.id}-p` && !m.eliminato) : undefined;
+  const [contoMio, setContoMio] = useState(mioSpecchio?.contoDestId ?? contiMiei[0]?.id ?? '');
   const [data, setData] = useState(esistente?.data ?? oggi());
   const [contoId, setContoId] = useState(esistente?.contoId ?? predefinito);
-  const [contoDestId, setContoDestId] = useState(esistente?.contoDestId ?? '');
+  const [contoDestId, setContoDestId] = useState(membroEsistente ? `membro:${membroEsistente}` : esistente?.contoDestId ?? '');
   const [categoriaId, setCategoriaId] = useState(esistente?.categoriaId ?? '');
   const [causale, setCausale] = useState<Movimento['causale']>(esistente?.causale ?? (contabilitaAttiva() === 'famiglia' ? 'altro' : 'contributo_famiglia'));
   const [descrizione, setDescrizione] = useState(esistente?.descrizione ?? '');
@@ -48,6 +55,12 @@ export function Inserimento({ id }: { id?: string | null }) {
   const [tutte, setTutte] = useState(false);
 
   const importo = parseInt(cifre || '0', 10) / 100;
+  const io = pers.impostazioni.membroId;
+  const versoMembro = tipo === 'giroconto' && contab === 'famiglia' && contoDestId.startsWith('membro:');
+  const perMe = versoMembro && contoDestId.slice(7) === io;
+  // Conto della Famiglia su cui arriva il contributo: scelto, quello già usato da questo movimento, o quello proposto.
+  const contoFamVisto = contoFamigliaId || (esistente && fam.movimenti.find((x) => x.id === `pers-${esistente.id}` && !x.eliminato)?.contoId)
+    || (conFamiglia ? contoFamigliaPerContributo({ id: esistente?.id ?? '', data, tipo: 'giroconto', importo, contoId, causale: 'contributo_famiglia', descrizione } as Movimento) : '') || '';
   const categorieTipo = s.categorie.filter((c) => c.attiva && c.tipo === (tipo === 'entrata' ? 'entrata' : 'spesa'));
 
   // "Più usate": le categorie più frequenti negli ultimi movimenti di questo tipo.
@@ -77,6 +90,13 @@ export function Inserimento({ id }: { id?: string | null }) {
     if (!contoId) return toast('Scegli il conto');
     if (tipo === 'giroconto' && (!contoDestId || contoDestId === contoId)) return toast('Scegli il conto di destinazione');
     if (tipo !== 'giroconto' && !categoriaId && !soloFamiglia) return toast('Scegli la categoria');
+    if (tipo === 'giroconto' && contoDestId.startsWith('membro:')) {
+      await bonificoAComponente({ membroId: contoDestId.slice(7), modo: modoComp, daContoId: contoId, importo, data, descrizione: descrizione.trim() || undefined,
+        contoPersonaleId: perMe ? contoMio : undefined, id: esistente?.id, creatoIl: esistente?.creatoIl });
+      toast(esistente ? 'Movimento aggiornato' : 'Bonifico registrato');
+      if (nuova) { setCifre(''); setDescrizione(''); } else history.length > 1 ? history.back() : vai('home');
+      return;
+    }
     await store.salvaMovimento({
       id: esistente?.id,
       creatoIl: esistente?.creatoIl,
@@ -90,7 +110,7 @@ export function Inserimento({ id }: { id?: string | null }) {
       quotaComune: tipo === 'spesa' && comune ? 1 : undefined,
       statoComune: tipo === 'spesa' && comune ? esistente?.statoComune ?? 'da_rimborsare' : undefined,
       categoriaFamigliaId: tipo === 'spesa' && comune && categoriaFamigliaId ? categoriaFamigliaId : undefined,
-      contoFamigliaId: tipo === 'giroconto' && causale === 'contributo_famiglia' && contoFamigliaId ? contoFamigliaId : undefined,
+      contoFamigliaId: tipo === 'giroconto' && causale === 'contributo_famiglia' && contoFamVisto ? contoFamVisto : undefined,
     });
     if (tipo === 'spesa' && comune && categoriaId && categoriaFamigliaId) ricordaAbbinamento(categoriaId, categoriaFamigliaId);
     if (contoId !== s.impostazioni.contoPredefinitoId && tipo === 'spesa') store.salvaImpostazioni({ contoPredefinitoId: contoId });
@@ -102,6 +122,7 @@ export function Inserimento({ id }: { id?: string | null }) {
   async function elimina() {
     if (!esistente || !confirm('Eliminare questo movimento?')) return;
     await store.eliminaMovimento(esistente.id);
+    if (contab === 'famiglia' && mioSpecchio) await storePersonale.eliminaMovimento(mioSpecchio.id);
     toast('Movimento eliminato');
     history.back();
   }
@@ -156,9 +177,28 @@ export function Inserimento({ id }: { id?: string | null }) {
             <label className="campo">A
               <select value={contoDestId} onChange={(e) => setContoDestId(e.target.value)}>
                 <option value="">Scegli il conto di destinazione</option>
-                {conti.filter((c) => c.id !== contoId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                {contab === 'famiglia' ? (
+                  <>
+                    <optgroup label="Conti della Famiglia">{conti.filter((c) => c.id !== contoId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>
+                    <optgroup label="Conto personale di…">{(s.impostazioni.membri ?? []).map((m) => <option key={m.id} value={`membro:${m.id}`}>{m.nome}{m.id === io ? ' (tu)' : ''}</option>)}</optgroup>
+                  </>
+                ) : conti.filter((c) => c.id !== contoId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
               </select>
             </label>
+            {versoMembro && (
+              <>
+                <div className="chips" role="group" aria-label="Motivo">
+                  <button type="button" className="chip" aria-pressed={modoComp === 'restituzione'} onClick={() => setModoComp('restituzione')}>Restituzione contributo</button>
+                  <button type="button" className="chip" aria-pressed={modoComp === 'rimborso'} onClick={() => setModoComp('rimborso')}>Rimborso spese anticipate</button>
+                </div>
+                <div className="small muted">{modoComp === 'rimborso' ? 'Cala il suo credito nel Saldo tra voi.' : 'Riduce i suoi contributi alla Famiglia.'}<Info a="famiglia/bonifico" piccola etichetta="Istruzioni: bonifico a un componente" /></div>
+                {perMe ? (
+                  <label className="campo">Arriva sul tuo conto
+                    <select value={contoMio} onChange={(e) => setContoMio(e.target.value)}>{contiMiei.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+                  </label>
+                ) : <div className="small muted">Lo troverà in Da fare, per registrarlo sul suo conto.</div>}
+              </>
+            )}
             {contab === 'personale' && (
               <>
                 <div className="small muted" style={{ display: 'flex', alignItems: 'center' }}>Causale<Info a="movimenti/giroconto" piccola /></div>
@@ -169,7 +209,7 @@ export function Inserimento({ id }: { id?: string | null }) {
             )}
             {conFamiglia && causale === 'contributo_famiglia' && (
               <label className="campo">Arriva sul conto della Famiglia
-                <select value={contoFamigliaId || contiFamiglia(fam.conti)[0]?.id || ''} onChange={(e) => setContoFamigliaId(e.target.value)}>
+                <select value={contoFamVisto} onChange={(e) => setContoFamigliaId(e.target.value)}>
                   {contiFamiglia(fam.conti).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
                 </select>
               </label>
@@ -219,14 +259,14 @@ export function Inserimento({ id }: { id?: string | null }) {
                 {conFamiglia && importo > 0 && <div><b>Nel saldo tra voi: +{euro(importo * quotaAltri)}</b> a tuo favore.</div>}
                 {eraParziale && <div className="small">Era registrata solo in parte come comune: salvando diventa interamente comune.</div>}
                 {conFamiglia && (
-                  <label className="campo"><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>Categoria nella Famiglia <Info a="movimenti/categoria-famiglia" piccola etichetta="Istruzioni: categoria nella Famiglia" /></span>
-                    <select value={categoriaFamigliaId} onChange={(e) => { setCategoriaFamigliaId(e.target.value); setFamScelta(true); }}>
+                  <div className="campo"><span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>Categoria nella Famiglia <Info a="movimenti/categoria-famiglia" piccola etichetta="Istruzioni: categoria nella Famiglia" /></span>
+                    <select aria-label="Categoria nella Famiglia" value={categoriaFamigliaId} onChange={(e) => { setCategoriaFamigliaId(e.target.value); setFamScelta(true); }}>
                       <option value="">Altre spese</option>
                       {[...new Set(fam.categorie.filter((c) => c.tipo === 'spesa' && c.attiva).map((c) => c.macro))].map((m) => (
                         <optgroup key={m} label={m}>{fam.categorie.filter((c) => c.tipo === 'spesa' && c.attiva && c.macro === m).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>
                       ))}
                     </select>
-                  </label>
+                  </div>
                 )}
               </div>
             )}
