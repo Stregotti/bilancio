@@ -1,6 +1,8 @@
 import { Info } from '../ui/comuni';
 import { useState } from 'react';
-import { nuovoId, store, useStato } from '../data/store';
+import { nuovoId, store, useContabilita, useStato, useStatoDi } from '../data/store';
+import { MotivoBonifico, OpzioniContiAltri } from '../ui/ContiAltri';
+import { PREFISSO_FAMIGLIA, PREFISSO_MEMBRO } from '../data/famiglia';
 import type { Ricorrente, TipoMovimento } from '../data/types';
 import { dataBreve, euro, oggi } from '../data/calc';
 import { FREQUENZE, prossimaScadenza } from '../data/scadenze';
@@ -13,8 +15,9 @@ const CAUSALI = [
 
 export function ElencoRicorrenti() {
   const s = useStato();
+  const fam = useStatoDi('famiglia');
   const [aperta, setAperta] = useState<Ricorrente | null>(null);
-  const nomeConto = new Map(s.conti.map((c) => [c.id, c.nome]));
+  const nomeConto = new Map([...s.conti.map((c) => [c.id, c.nome] as const), ...fam.conti.map((c) => [PREFISSO_FAMIGLIA + c.id, `${c.nome} (Famiglia)`] as const)]);
   if (aperta) return <FormRicorrente r={aperta} chiudi={() => setAperta(null)} />;
   const nuova = (): Ricorrente => ({
     id: nuovoId(), descrizione: '', tipo: 'spesa', importo: 0, contoId: s.conti.find((c) => c.attivo && c.tipo !== 'carta')?.id ?? '',
@@ -52,6 +55,13 @@ function FormRicorrente({ r: iniziale, chiudi }: { r: Ricorrente; chiudi: () => 
   const conti = s.conti.filter((c) => c.attivo);
   const categorie = s.categorie.filter((c) => c.attiva && c.tipo === (r.tipo === 'entrata' ? 'entrata' : 'spesa'));
   const esiste = s.ricorrenti.some((x) => x.id === r.id);
+  const contab = useContabilita();
+  // Conti dell'altra contabilità: da un conto della Famiglia (Personale) o verso un componente (Famiglia).
+  const daFam = r.tipo === 'giroconto' && contab === 'personale' && r.contoId.startsWith(PREFISSO_FAMIGLIA);
+  const versoFam = r.tipo === 'giroconto' && contab === 'personale' && !!r.contoDestId?.startsWith(PREFISSO_FAMIGLIA);
+  const versoMembro = r.tipo === 'giroconto' && contab === 'famiglia' && !!r.contoDestId?.startsWith(PREFISSO_MEMBRO);
+  const conMotivo = daFam || versoMembro;
+  const modo = r.causale === 'rimborso_componente' ? 'rimborso' : 'restituzione';
 
   async function salva() {
     const v = Math.round((Number(importo.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
@@ -59,7 +69,8 @@ function FormRicorrente({ r: iniziale, chiudi }: { r: Ricorrente; chiudi: () => 
     if (!r.contoId) return toast('Scegli il conto');
     if (r.tipo === 'giroconto' && (!r.contoDestId || r.contoDestId === r.contoId)) return toast('Scegli il conto di destinazione');
     if (r.tipo !== 'giroconto' && !r.categoriaId) return toast('Scegli la categoria');
-    await store.salvaRicorrente({ ...r, descrizione: r.descrizione.trim(), importo: v, ...(r.tipo === 'giroconto' ? { categoriaId: undefined, causale: r.causale ?? 'contributo_famiglia' } : { contoDestId: undefined, causale: undefined }) });
+    if (daFam && versoFam) return toast('Per un giroconto tra due conti della Famiglia usa la contabilità di Famiglia');
+    await store.salvaRicorrente({ ...r, descrizione: r.descrizione.trim(), importo: v, ...(r.tipo === 'giroconto' ? { categoriaId: undefined, causale: conMotivo ? (modo === 'rimborso' ? 'rimborso_componente' : 'restituzione_contributo') : versoFam ? 'contributo_famiglia' : r.causale ?? (contab === 'famiglia' ? 'altro' : 'contributo_famiglia') } : { contoDestId: undefined, causale: undefined }) });
     toast('Ricorrente salvata');
     chiudi();
   }
@@ -79,18 +90,26 @@ function FormRicorrente({ r: iniziale, chiudi }: { r: Ricorrente; chiudi: () => 
         <label className="campo">Fine (facoltativa)<input type="date" value={r.fine ?? ''} onChange={(e) => set({ fine: e.target.value || undefined })} /></label>
       </div>
       <label className="campo">{r.tipo === 'giroconto' ? 'Da' : 'Conto'}
-        <select value={r.contoId} onChange={(e) => set({ contoId: e.target.value })}>{conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select>
+        <select value={r.contoId} onChange={(e) => set({ contoId: e.target.value })}>
+          {conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          {r.tipo === 'giroconto' && contab === 'personale' && <OpzioniContiAltri contabilita="personale" />}
+        </select>
       </label>
       {r.tipo === 'giroconto' ? (
         <>
           <label className="campo">A
             <select value={r.contoDestId ?? ''} onChange={(e) => set({ contoDestId: e.target.value })}>
               <option value="">Scegli</option>{conti.filter((c) => c.id !== r.contoId).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+              {contab === 'famiglia' ? <OpzioniContiAltri contabilita="famiglia" /> : !daFam && <OpzioniContiAltri contabilita="personale" escludi={r.contoId} />}
             </select>
           </label>
-          <label className="campo">Causale
-            <select value={r.causale ?? 'contributo_famiglia'} onChange={(e) => set({ causale: e.target.value as Ricorrente['causale'] })}>{CAUSALI.map((c) => <option key={c.v} value={c.v}>{c.t}</option>)}</select>
-          </label>
+          {conMotivo ? <MotivoBonifico valore={modo} onCambia={(v) => set({ causale: v === 'rimborso' ? 'rimborso_componente' : 'restituzione_contributo' })} />
+            : versoFam ? <div className="small muted">Verso un conto della Famiglia: conta come contributo alla Famiglia.</div>
+            : contab === 'personale' ? (
+              <label className="campo">Causale
+                <select value={r.causale ?? 'contributo_famiglia'} onChange={(e) => set({ causale: e.target.value as Ricorrente['causale'] })}>{CAUSALI.map((c) => <option key={c.v} value={c.v}>{c.t}</option>)}</select>
+              </label>
+            ) : null}
         </>
       ) : (
         <label className="campo">Categoria

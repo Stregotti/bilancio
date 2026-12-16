@@ -71,6 +71,8 @@ export function euroVisibile(n: number, decimali: boolean | 'auto' = 'auto') {
 export const euroSegno = (n: number) => `${n > 0.004 && !cifreNascoste() ? '+' : ''}${euro(n)}`;
 
 // Quota personale di una spesa (una spesa comune pesa solo per la parte non comune).
+/** Personale: bonifico ricevuto da un conto della Famiglia (rimborso, restituzione di contributi): esce da nessun mio conto. */
+export const daFamiglia = (m: Movimento) => m.tipo === 'giroconto' && !m.contoId && (m.causale === 'dalla_famiglia' || m.causale === 'rimborso_componente' || m.causale === 'restituzione_contributo');
 export const quotaPersonale = (m: Movimento) => (m.comune ? 1 - (m.quotaComune ?? 1) : 1);
 
 // ---------- Saldi ----------
@@ -137,7 +139,7 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
     } else if (m.tipo === 'giroconto' && m.causale === 'conguaglio_famiglia') {
       // Bonifico di conguaglio tra i componenti: chi paga contribuisce di più, chi riceve di meno.
       contributiFamiglia += m.contoId ? m.importo : -m.importo;
-    } else if (m.tipo === 'giroconto' && m.causale === 'dalla_famiglia') {
+    } else if (m.tipo === 'giroconto' && daFamiglia(m)) {
       // Bonifico ricevuto dalla Famiglia (rimborso di spese anticipate o restituzione di contributi): contributo netto più basso.
       contributiFamiglia -= m.importo;
     }
@@ -292,7 +294,7 @@ export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categori
       if (m.comune) add(VOCE_COMUNI, m.importo * (m.quotaComune ?? 1));
     } else if (m.causale === 'contributo_famiglia') add(VOCE_CONTRIBUTI, m.importo);
     else if (m.causale === 'conguaglio_famiglia') add(VOCE_CONTRIBUTI, m.contoId ? m.importo : -m.importo);
-    else if (m.causale === 'dalla_famiglia') add(VOCE_CONTRIBUTI, -m.importo);
+    else if (daFamiglia(m)) add(VOCE_CONTRIBUTI, -m.importo);
     else if (m.causale === 'investimento') add(VOCE_INVESTIMENTI, m.importo);
     else if (m.causale === 'disinvestimento') add(VOCE_DISINVESTIMENTI, m.importo);
   }
