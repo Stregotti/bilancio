@@ -29,6 +29,7 @@ import { caricaSuDrive } from '../google/foglio';
 import { tokenValido } from '../google/auth';
 import { DettaglioCopertura, useCopertura } from './Copertura';
 import { Fragment } from 'react';
+import { notifica, previsioneSaldo } from '../data/avvisi';
 import type { Pacchetto } from '../data/store';
 
 declare const __DATA_BUILD__: string;
@@ -415,9 +416,43 @@ function Impostazioni() {
       <label className="campo">Obiettivo di risparmio (% delle entrate)
         <input type="number" min={0} max={100} value={Math.round(imp.obiettivoRisparmio * 100)} onChange={(e) => store.salvaImpostazioni({ obiettivoRisparmio: Math.min(100, Math.max(0, Number(e.target.value) || 0)) / 100 })} />
       </label>
+      {contabilitaAttiva() === 'personale' && <Notifiche />}
       <Privacy />
       <Accesso />
     </Sottopagina>
+  );
+}
+
+// ---------- Notifiche sul telefono (ntfy) ----------
+function Notifiche() {
+  const s = useStato();
+  const imp = s.impostazioni;
+  const [topic, setTopic] = useState(imp.ntfyTopic ?? '');
+  const [soglia, setSoglia] = useState(String(imp.avvisoSaldo?.soglia ?? 500));
+  const conti = s.conti.filter((c) => c.attivo && c.tipo !== 'carta' && c.tipo !== 'temporaneo');
+  const prev = imp.avvisoSaldo?.contoId ? previsioneSaldo(imp.avvisoSaldo.contoId) : null;
+  const salvaSoglia = (contoId: string | undefined, v = soglia) => store.salvaImpostazioni({ avvisoSaldo: contoId ? { contoId, soglia: Math.max(0, Number(v.replace(/\./g, '').replace(',', '.')) || 0) } : undefined });
+  return (
+    <div className="sezione" style={{ gap: 10 }}>
+      <b style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>Notifiche sul telefono<Info a="altro/notifiche" piccola /></b>
+      <label className="campo">Argomento ntfy (lo stesso dello script delle email)
+        <input value={topic} onChange={(e) => setTopic(e.target.value.trim())} onBlur={() => store.salvaImpostazioni({ ntfyTopic: topic || undefined })} placeholder="es. bilancio-…" autoCapitalize="off" autoCorrect="off" />
+      </label>
+      <div className="due">
+        <label className="campo">Avvisa se prima dello stipendio
+          <select value={imp.avvisoSaldo?.contoId ?? ''} onChange={(e) => salvaSoglia(e.target.value || undefined)}>
+            <option value="">nessun conto</option>
+            {conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+          </select>
+        </label>
+        <label className="campo">scende sotto (€)
+          <input inputMode="decimal" value={soglia} onChange={(e) => setSoglia(e.target.value)} onBlur={() => salvaSoglia(imp.avvisoSaldo?.contoId)} disabled={!imp.avvisoSaldo?.contoId} />
+        </label>
+      </div>
+      {prev && <div className="small muted">Oggi {euro(prev.saldo, true)}; punto più basso previsto prima dello stipendio ({prev.stipendio.split('-').reverse().slice(0, 2).join('/')}): <b>{euro(prev.minimo, true)}</b>.</div>}
+      <button type="button" className="interruttore" aria-pressed={imp.avvisoBudget !== false} onClick={() => store.salvaImpostazioni({ avvisoBudget: imp.avvisoBudget === false })}><span className="traccia" />Avvisa quando una spesa supera il budget</button>
+      <button type="button" className="btn bordo" disabled={!topic} onClick={async () => { await store.salvaImpostazioni({ ntfyTopic: topic || undefined }); toast((await notifica('Bilancio: prova', 'Le notifiche dall\'app funzionano.', '', topic)) ? 'Notifica di prova inviata' : 'Invio non riuscito: controlla la connessione'); }}>Manda una notifica di prova</button>
+    </div>
   );
 }
 

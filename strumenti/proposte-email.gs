@@ -220,6 +220,7 @@ function controllaEmail() {
     thread.addLabel(etichetta);
   }
   notifica(nuove);
+  try { controllaAvvisi(); } catch (e) { console.log('Avvisi non riusciti: ' + e); }
 }
 
 /** Indice di una proposta con lo stesso importo entro CONFIG.GIORNI_DOPPIONE giorni (−1 se non c'è). */
@@ -247,11 +248,159 @@ function prova() {
 }
 
 /** Attiva il controllo ogni ora (una sola volta). */
+// ---------- Avvisi dalla contabilità (anche ad app chiusa) ----------
+// Ogni ora, insieme alle email, legge i fogli dell'app e manda una notifica (una sola volta per ciascun avviso) per:
+// spese ricorrenti da confermare arrivate a scadenza, addebiti delle carte da registrare, bonifici dalla Famiglia
+// (o di conguaglio) da registrare sul tuo conto, possibili doppioni nelle spese di Famiglia.
+// Saldo sotto soglia e budget superato li manda l'app, subito dopo il movimento che li causa.
+const AVVISI = {
+  ATTIVI: true,
+  // Foglio "Bilancio — Famiglia": vuoto = lo cerca per nome nel tuo Drive. Puoi incollare qui l'indirizzo del foglio.
+  FOGLIO_FAMIGLIA: '',
+  APP: 'https://stregotti.github.io/bilancio/#/',
+};
+
+function avvTesto(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  return v === null || v === undefined ? '' : String(v);
+}
+function avvLeggi(ss, nome) {
+  const sh = ss && ss.getSheetByName(nome);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const v = sh.getDataRange().getValues();
+  const h = v[0].map((x) => String(x).trim());
+  return v.slice(1).map((r) => { const o = {}; h.forEach((k, i) => { if (k) o[k] = r[i]; }); return o; });
+}
+const avvVero = (v) => v === true || v === 'TRUE' || v === 'true' || v === 'VERO' || v === 1;
+const avvNum = (v) => (typeof v === 'number' ? v : Number(String(v || '').replace(',', '.')) || 0);
+const avvEuro = (n) => n.toFixed(2).replace('.', ',') + ' €';
+const avvGiorno = (iso) => iso.split('-').reverse().slice(0, 2).join('/');
+function avvIso(d) { return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd'); }
+function avvDa(iso) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+function avvPiuGiorni(iso, n) { const d = avvDa(iso); d.setDate(d.getDate() + n); return avvIso(d); }
+function avvDataDelMese(a, m0, g) { const t = new Date(a, m0, 1); const ult = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate(); return avvIso(new Date(t.getFullYear(), t.getMonth(), Math.min(g, ult))); }
+function avvImpostazione(righe, chiave) {
+  const r = righe.find((x) => String(x.chiave) === chiave);
+  if (!r) return undefined;
+  try { return JSON.parse(String(r.valore)); } catch (e) { return r.valore; }
+}
+
+function avvFoglioFamiglia() {
+  try {
+    if (AVVISI.FOGLIO_FAMIGLIA) return SpreadsheetApp.openByUrl(AVVISI.FOGLIO_FAMIGLIA);
+    const it = DriveApp.getFilesByName('Bilancio — Famiglia');
+    let migliore = null;
+    while (it.hasNext()) { const f = it.next(); if (!migliore || f.getLastUpdated() > migliore.getLastUpdated()) migliore = f; }
+    return migliore ? SpreadsheetApp.openById(migliore.getId()) : null;
+  } catch (e) { console.log('Foglio Famiglia non raggiungibile: ' + e); return null; }
+}
+
+/** Gli avvisi di oggi: [{ chiave, gruppo, testo, link }]. */
+function trovaAvvisi(oggiIso) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const mov = avvLeggi(ss, 'Movimenti').filter((m) => !avvVero(m.eliminato));
+  const ids = new Set(avvLeggi(ss, 'Movimenti').map((m) => String(m.id)));
+  const conti = avvLeggi(ss, 'Conti');
+  const out = [];
+  // 1. Spese ricorrenti da confermare (non automatiche), scadute negli ultimi 45 giorni.
+  const PASSO = { mensile: 1, bimestrale: 2, trimestrale: 3, semestrale: 6, annuale: 12 };
+  for (const r of avvLeggi(ss, 'Ricorrenti')) {
+    if (!avvVero(r.attiva) || avvVero(r.automatica) || !PASSO[r.frequenza]) continue;
+    const inizio = avvTesto(r.inizio).slice(0, 10), fine = avvTesto(r.fine).slice(0, 10);
+    if (!inizio) continue;
+    const saltate = new Set(String(r.saltate || '').split(',').filter(Boolean));
+    const d0 = avvDa(inizio);
+    for (let k = 0; k < 600; k++) {
+      const d = avvDataDelMese(d0.getFullYear(), d0.getMonth() + k * PASSO[r.frequenza], d0.getDate());
+      if (d > oggiIso || (fine && d > fine)) break;
+      if (d < avvPiuGiorni(oggiIso, -45) || saltate.has(d) || ids.has('ric-' + r.id + '-' + d)) continue;
+      out.push({ chiave: 'ric-' + r.id + '-' + d, gruppo: 'Spese ricorrenti da confermare', testo: r.descrizione + ' ' + avvEuro(avvNum(r.importo)) + ' (' + avvGiorno(d) + ')', link: 'home' });
+    }
+  }
+  // 2. Addebiti delle carte scaduti e non registrati.
+  const [a, m] = oggiIso.split('-').map(Number);
+  for (const c of conti) {
+    if (!avvVero(c.attivo) || c.tipo !== 'carta' || !c.contoAddebitoId || !avvNum(c.giornoAddebito) || !avvNum(c.giornoChiusura)) continue;
+    for (let k = -1; k <= 0; k++) {
+      const data = avvDataDelMese(a, m - 1 + k, avvNum(c.giornoAddebito));
+      if (data > oggiIso || data < avvPiuGiorni(oggiIso, -40) || data < avvTesto(c.dataSaldoIniziale).slice(0, 10)) continue;
+      const chiusura = avvDataDelMese(a, m - 1 + k - (avvVero(c.addebitoMeseSuccessivo) ? 1 : 0), avvNum(c.giornoChiusura));
+      const id = 'addebito-' + c.id + '-' + data;
+      const pagato = ids.has(id) || mov.some((x) => x.tipo === 'giroconto' && String(x.contoDestId) === String(c.id) && avvTesto(x.data).slice(0, 10) > chiusura);
+      if (!pagato) out.push({ chiave: id, gruppo: 'Addebiti carte da registrare', testo: c.nome + ' (' + avvGiorno(data) + ')', link: 'home' });
+    }
+  }
+  // 3 e 4. Dalla contabilità di Famiglia.
+  const io = avvImpostazione(avvLeggi(ss, 'Impostazioni'), 'membroId');
+  const fam = io ? avvFoglioFamiglia() : null;
+  if (fam) {
+    const fMov = avvLeggi(fam, 'Movimenti').filter((x) => !avvVero(x.eliminato));
+    const fConti = avvLeggi(fam, 'Conti');
+    const mioAnticipi = (fConti.find((c) => String(c.membro) === io) || {}).id;
+    const fatti = new Set(mov.map((x) => String(x.conguaglioId || '')).filter(Boolean));
+    const contrib = 'fe-contributo-' + io;
+    for (const x of fMov) {
+      const id = String(x.id);
+      if (id.startsWith('pers-') || fatti.has(id)) continue;
+      const c = String(x.causale || '');
+      const mio = (c === 'conguaglio' && mioAnticipi && (String(x.contoId) === mioAnticipi || String(x.contoDestId) === mioAnticipi))
+        || (c === 'rimborso_componente' && mioAnticipi && String(x.contoDestId) === mioAnticipi)
+        || ((c === 'restituzione_contributo' || c === 'contributo_componente') && String(x.categoriaId) === contrib);
+      if (!mio) continue;
+      const nome = { conguaglio: 'Conguaglio', rimborso_componente: 'Rimborso spese anticipate', restituzione_contributo: 'Restituzione contributo', contributo_componente: 'Contributo alla Famiglia' }[c];
+      out.push({ chiave: 'bonifico-' + id, gruppo: 'Bonifici da registrare sul tuo conto', testo: nome + ' ' + avvEuro(Math.abs(avvNum(x.importo))) + ' (' + avvGiorno(avvTesto(x.data).slice(0, 10)) + ')', link: 'altro/regola' });
+    }
+    // Possibili doppioni: stesse spese (importo) a meno di 7 giorni, con almeno una registrata negli ultimi 3 giorni.
+    const non = new Set(avvImpostazione(avvLeggi(fam, 'Impostazioni'), 'nonDoppioni') || []);
+    const spese = fMov.filter((x) => x.tipo === 'spesa' && avvNum(x.importo) > 0).map((x) => ({ id: String(x.id), data: avvTesto(x.data).slice(0, 10), importo: avvNum(x.importo), creato: avvTesto(x.creatoIl).slice(0, 10), descr: String(x.descrizione || '') }));
+    const recente = avvPiuGiorni(oggiIso, -3);
+    for (let i = 0; i < spese.length; i++) for (let j = i + 1; j < spese.length; j++) {
+      const p = spese[i], q = spese[j];
+      if (Math.round(p.importo * 100) !== Math.round(q.importo * 100)) continue;
+      if (Math.abs(avvDa(p.data) - avvDa(q.data)) > 7 * 86400000) continue;
+      if (p.creato < recente && q.creato < recente) continue;
+      const k = [p.id, q.id].sort().join('|');
+      if (non.has(k)) continue;
+      out.push({ chiave: 'doppione-' + k, gruppo: 'Possibili doppioni in Famiglia', testo: avvEuro(p.importo) + ': ' + (p.descr || 'spesa') + ' / ' + (q.descr || 'spesa'), link: 'doppioni' });
+    }
+  }
+  return out;
+}
+
+function controllaAvvisi() {
+  if (!AVVISI.ATTIVI || !CONFIG.NTFY_TOPIC) return;
+  const props = PropertiesService.getScriptProperties();
+  let inviati = {};
+  try { inviati = JSON.parse(props.getProperty('avvisiInviati') || '{}'); } catch (e) { inviati = {}; }
+  const oggiIso = avvIso(new Date());
+  const nuovi = trovaAvvisi(oggiIso).filter((x) => !inviati[x.chiave]);
+  const gruppi = {};
+  nuovi.forEach((x) => { (gruppi[x.gruppo] = gruppi[x.gruppo] || []).push(x); });
+  for (const g of Object.keys(gruppi)) {
+    UrlFetchApp.fetch('https://ntfy.sh/' + encodeURIComponent(CONFIG.NTFY_TOPIC), {
+      method: 'post', payload: gruppi[g].map((x) => x.testo).join('\n'), muteHttpExceptions: true,
+      headers: { Title: 'Bilancio: ' + g, Click: AVVISI.APP + gruppi[g][0].link, Tags: 'bell' },
+    });
+    gruppi[g].forEach((x) => { inviati[x.chiave] = oggiIso; });
+  }
+  // Tengo il ricordo degli avvisi per 120 giorni.
+  const limite = avvPiuGiorni(oggiIso, -120);
+  Object.keys(inviati).forEach((k) => { if (inviati[k] < limite) delete inviati[k]; });
+  props.setProperty('avvisiInviati', JSON.stringify(inviati));
+}
+
+/** Prova senza inviare nulla: elenca gli avvisi che oggi partirebbero (anche quelli già inviati). */
+function provaAvvisi() {
+  const tutti = trovaAvvisi(avvIso(new Date()));
+  tutti.forEach((x) => console.log(x.gruppo + ' · ' + x.testo));
+  console.log(tutti.length ? 'Fine: ' + tutti.length + ' avvisi.' : 'Nessun avviso oggi.');
+}
+
 function installa() {
   ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'controllaEmail').forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('controllaEmail').timeBased().everyHours(1).create();
   controllaEmail();
-  console.log('Fatto: il controllo delle email parte ogni ora.');
+  console.log('Fatto: il controllo delle email e degli avvisi parte ogni ora.');
 }
 
 // Per le prove fuori da Google (non usato da Apps Script).

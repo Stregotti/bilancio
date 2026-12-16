@@ -276,6 +276,12 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'categorie', titolo: 'Categorie', righe: [
         'Macro e sottocategorie di spesa ed entrata; si rinominano, si disattivano (restano nello storico) o si aggiungono.',
       ] },
+      { id: 'notifiche', titolo: 'Notifiche sul telefono', righe: [
+        "Arrivano con l'app **ntfy**: in **Altro → Impostazioni → Notifiche** scrivi lo stesso argomento dello script delle email e prova con «Manda una notifica di prova».",
+        "**Dall'app, subito dopo un movimento:** se il conto scelto rischia di scendere sotto la soglia **prima del prossimo stipendio** (contando addebiti delle carte e ricorrenti in arrivo), e se una spesa fa **superare il budget** del mese.",
+        "**Dallo script, ogni ora anche ad app chiusa:** nuove spese dalle email, spese ricorrenti da confermare arrivate a scadenza, addebiti delle carte da registrare, bonifici dalla Famiglia o di conguaglio da registrare, possibili doppioni nelle spese di Famiglia.",
+        'Ogni avviso arriva una volta sola; il saldo torna ad avvisarti se peggiora ancora di oltre 50 €.',
+      ] },
       { id: 'ricorrenti', titolo: 'Spese ricorrenti', righe: [
         'Mutuo, abbonamenti, asilo… con frequenza e prima scadenza.',
         '**Automatica** = il movimento si crea da solo; altrimenti arriva in Da fare da confermare.',
