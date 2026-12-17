@@ -295,9 +295,14 @@ export function Inserimento({ id }: { id?: string | null }) {
                 )}
               </div>
             )}
-            {rettifica && <div className="small muted" style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Info a="movimenti/rettifica" piccola etichetta="Istruzioni: rettifica" /><span>Rettifica: l'importo riduce la spesa di questa categoria (rimborsi, resi, ammanchi recuperati).</span></div>}
           </>
         )}
+        {tipo === 'spesa' && contab === 'famiglia' && (
+          <div className="due">
+            <button type="button" className="interruttore" aria-pressed={rettifica} onClick={() => setRettifica(!rettifica)}><span className="traccia" />Rettifica</button>
+          </div>
+        )}
+        {tipo === 'spesa' && rettifica && <div className="small muted" style={{ display: 'flex', alignItems: 'center', gap: 4 }}><Info a="movimenti/rettifica" piccola etichetta="Istruzioni: rettifica" /><span>Rettifica: l'importo riduce la spesa di questa categoria (rimborsi, resi, ammanchi recuperati).</span></div>}
 
         {esistente && <NoteCollegate collegamento="movimento" a={esistente.id} titolo="Note" compatta />}
 
