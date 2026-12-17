@@ -87,7 +87,7 @@ export const ISTRUZIONI: Capitolo[] = [
         "Si registrano sul conto della carta; l'addebito mensile sul conto corrente lo prevede l'app (vedi Altro → Conti e carte).",
       ] },
       { id: 'elenco', titolo: 'Elenco movimenti', righe: [
-        'Tocca un movimento per modificarlo o eliminarlo; la lente cerca in descrizione, categoria, conto e note.',
+        'Tocca un movimento per modificarlo o eliminarlo; la lente cerca in descrizione, categoria, conto, note e **importo** (es. «45» o «45,50»), **in tutti i periodi**.',
         'Le spese comuni senza categoria personale compaiono come «Spesa comune (Famiglia)».',
       ] },
     ],
@@ -188,7 +188,8 @@ export const ISTRUZIONI: Capitolo[] = [
       ] },
       { id: 'conti', titolo: 'Liquidità e conti', righe: [
         'Totali per conti correnti, conti deposito, contanti e carte. Il tipo del conto si sceglie in **Altro → Conti e carte**.',
-        'La scheda **Conti** mostra i saldi uno per uno; tocca un conto per allinearne il saldo.',
+        'La scheda **Conti** mostra i saldi uno per uno; tocca un conto o una carta per vedere **solo i suoi movimenti** (in alto c\'è il nome del conto): da lì puoi anche **allinearne il saldo** o tornare a tutti i movimenti.',
+        'Un addebito della carta già registrato non compare più tra i prossimi addebiti.',
       ] },
       { id: 'investimenti', titolo: 'Investimenti', righe: [
         'Per tipologia (ETF, Azioni…) in ordine alfabetico, con guadagno o perdita sul capitale.',

@@ -46,7 +46,7 @@ function App() {
           <button type="button" className="btn pieno" onClick={aggiornamento}>Aggiorna</button>
         </div>
       )}
-      {sezione === 'movimenti' ? <Movimenti soloComuni={parametri.get('comuni') === '1'} />
+      {sezione === 'movimenti' ? <Movimenti key={parametri.get('conto') ?? ''} soloComuni={parametri.get('comuni') === '1'} contoId={parametri.get('conto') || undefined} />
         : sezione === 'bilancio' ? <Bilancio />
         : sezione === 'budget' ? <BudgetCashFlow key={parametri.get('cf') ?? ''} cashFlow={parametri.get('cf') === '1'} />
         : sezione === 'patrimonio' ? <Patrimonio key={parametri.get('conti') ?? ''} conti={parametri.get('conti') === '1'} />

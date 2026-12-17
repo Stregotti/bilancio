@@ -15,7 +15,7 @@ import type { Budget, Conto, TipoConto } from '../data/types';
 import { creditoFamiglia, euro, idBudget, macroDiSpesa, oggi, saldoConto } from '../data/calc';
 import { COLORI_CONTO } from '../data/defaults';
 import { datiEsempio } from '../data/esempio';
-import { INFO_PER_TITOLO } from '../data/istruzioni';
+import { INFO_PER_TITOLO, ISTRUZIONI } from '../data/istruzioni';
 import { Istruzioni } from './Istruzioni';
 import { useRotta, Icona, Info, TestataChiara, toast, vai } from '../ui/comuni';
 import { PaginaDrive } from './Drive';
@@ -86,7 +86,7 @@ export function StatoConti() {
       <section className="scheda pad">
         <div className="small muted" style={{ fontSize: 13 }}>Liquidità netta al {new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })}</div>
         <div className="num" style={{ fontFamily: "'Space Grotesk', Inter, sans-serif", fontSize: 30, fontWeight: 700 }}>{euro(totale)}</div>
-        <div className="small muted">Tocca un conto per allinearne il saldo</div>
+        <div className="small muted">Tocca un conto per vederne i movimenti (e allinearne il saldo)</div>
       </section>
       <SpecchioSaldo />
         {attivi.length === 0 && <div className="scheda vuoto">Nessun conto. <button type="button" className="link" onClick={() => vai('altro/conti')}>Aggiungi il primo</button></div>}
@@ -105,7 +105,7 @@ export function StatoConti() {
                   const rischio = !!cop && (cop.netto < 0 || !!cop.primoScoperto);
                   return (
                     <Fragment key={c.id}>
-                      <button type="button" className="riga" onClick={() => setAllinea(allinea === c.id ? null : c.id)} aria-expanded={allinea === c.id}
+                      <button type="button" className="riga" onClick={() => vai(`movimenti?conto=${c.id}`)}
                         style={{ width: '100%', background: 'none', border: 0, textAlign: 'left', borderBottom: cop || allinea === c.id ? 0 : '1px solid var(--line-soft)' }}>
                         <Iniziali c={c} />
                         <div className="corpo"><div className="titolo">{c.nome}</div><div className="sotto">{det}</div></div>
@@ -151,24 +151,78 @@ function MenuAltro() {
     ['Google Drive', s.drive.collegato ? 'Collegato · sincronizzazione automatica' : 'Non collegato: i dati sono solo su questo telefono', 'altro/drive'],
     ['Dati', 'Esporta in Excel, dati di esempio, azzera', 'altro/dati'],
   ];
+  const [cerca, setCerca] = useState('');
+  const q = normCerca(cerca);
+  // Ricerca in tempo reale: voci del menu, singole impostazioni e schede delle istruzioni.
+  const voci = q ? menu.filter(([t, d]) => normCerca(`${t} ${d}`).includes(q)) : menu;
+  const impostazioni = q ? IMPOSTAZIONI_CERCABILI.filter(([t, , parole]) => normCerca(`${t} ${parole}`).includes(q)) : [];
+  const schede = q ? ISTRUZIONI.flatMap((c) => c.schede.map((sc) => ({ c, sc }))).filter(({ c, sc }) => normCerca(`${c.titolo} ${sc.titolo} ${sc.righe.join(' ')}`).includes(q)).slice(0, 8) : [];
+  const riga = (chiave: string, t: string, d: string, r: string) => (
+    <button type="button" key={chiave} className="riga" onClick={() => vai(r)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>
+      <div className="corpo"><div className="titolo">{t}</div><div className="sotto">{d}</div></div>
+      <Icona nome="dx" size={16} />
+    </button>
+  );
   return (
     <>
-      <TestataChiara titolo="Altro" />
+      <TestataChiara titolo="Altro">
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, border: '1px solid var(--line)', borderRadius: 10, padding: '0 10px', height: 44, background: 'var(--surface)' }}>
+          <Icona nome="cerca" size={18} />
+          <input type="search" value={cerca} onChange={(e) => setCerca(e.target.value)} placeholder="Cerca impostazioni e istruzioni" aria-label="Cerca in Altro" style={{ border: 0, outline: 0, flex: 1, fontSize: 15, background: 'transparent' }} />
+        </label>
+      </TestataChiara>
       <main className="pagina">
-        <section className="sezione">
+        {q && !voci.length && !impostazioni.length && !schede.length && <div className="scheda vuoto">Nessun risultato per «{cerca.trim()}».</div>}
+        {impostazioni.length > 0 && (
+          <section className="sezione">
+            <div className="sezione-titolo"><h2>Impostazioni</h2></div>
+            <div className="scheda">{impostazioni.map(([t, d, , r]) => riga(t, t, d, r))}</div>
+          </section>
+        )}
+        {voci.length > 0 && <section className="sezione">
+          {q && <div className="sezione-titolo"><h2>Sezioni</h2></div>}
           <div className="scheda">
-            {menu.map(([t, d, r]) => (
+            {voci.map(([t, d, r]) => (
               <button type="button" key={r} className="riga" onClick={() => vai(r)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>
                 <div className="corpo"><div className="titolo">{t}</div><div className="sotto">{d}</div></div>
                 <Icona nome="dx" size={16} />
               </button>
             ))}
           </div>
-        </section>
+        </section>}
+        {schede.length > 0 && (
+          <section className="sezione">
+            <div className="sezione-titolo"><h2>Istruzioni</h2></div>
+            <div className="scheda">{schede.map(({ c, sc }) => riga(`${c.id}/${sc.id}`, sc.titolo, c.titolo, `altro/istruzioni?c=${c.id}&s=${sc.id}`))}</div>
+          </section>
+        )}
       </main>
     </>
   );
 }
+
+const normCerca = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+// Singole impostazioni da trovare con la ricerca: [titolo, dove si trova, parole chiave, rotta].
+const IMPOSTAZIONI_CERCABILI: [string, string, string, string][] = [
+  ['Giorno di inizio periodo', 'Impostazioni · accredito dello stipendio', 'stipendio periodo mese giorno inizio', 'altro/impostazioni'],
+  ['Conto Economico per periodo stipendio', 'Impostazioni', 'mese solare periodo bilancio', 'altro/impostazioni'],
+  ['Obiettivo di risparmio', 'Impostazioni', 'risparmio percentuale entrate', 'altro/impostazioni'],
+  ['Notifiche sul telefono', 'Impostazioni · ntfy, saldo sotto soglia, budget', 'notifica avviso ntfy telefono soglia saldo budget prova', 'altro/impostazioni'],
+  ['Cifre nascoste', 'Impostazioni · privacy', 'privacy nascondi importi cifre', 'altro/impostazioni'],
+  ['PIN e blocco', 'Impostazioni · accesso', 'pin blocco codice face id accesso sicurezza', 'altro/impostazioni'],
+  ['Quote e soglia di conguaglio', 'Famiglia · saldo tra voi', 'quota 50 ripartizione soglia conguaglio sbilancio tricount', 'altro/famiglia'],
+  ['Condividi la Famiglia', 'Famiglia · con il coniuge', 'condividi moglie marito componente unisci foglio', 'altro/famiglia'],
+  ['Saldo iniziale dei conti', 'Conti e carte', 'saldo apertura iniziale data conto', 'altro/conti'],
+  ['Chiusura e addebito delle carte', 'Conti e carte', 'carta credito chiusura addebito giorno estratto', 'altro/conti'],
+  ['Nuovo conto o carta', 'Conti e carte', 'aggiungi conto carta banca', 'altro/conti'],
+  ['Budget per categoria', 'Definizione budget', 'budget categoria mese anno', 'altro/budget'],
+  ['Categorie e voci di cash flow', 'Categorie', 'categoria sottocategoria macro voce cash flow capitalizzata', 'altro/categorie'],
+  ['Esporta in Excel', 'Dati', 'excel esporta scarica xlsx', 'altro/dati'],
+  ['Importa file di avvio', 'Dati', 'importa json avvio ripristina', 'altro/dati'],
+  ['Collega Google Drive', 'Google Drive', 'drive google sincronizza foglio collegamento', 'altro/drive'],
+  ['Spese dalle email', 'Proposte', 'email proposte script bollette amazon paypal', 'proposte'],
+];
 
 function Sottopagina({ titolo, children }: { titolo: string; children: ReactNode }) {
   return (

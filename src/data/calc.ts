@@ -218,8 +218,13 @@ function prossimoAddebito(carta: Conto, movimenti: Movimento[], oggiIso: string)
     if (data < oggiIso) continue;
     const chiusura = dataDi(a, m - 1 + k - (carta.addebitoMeseSuccessivo ? 1 : 0), carta.giornoChiusura);
     const chiuso = chiusura < oggiIso;
-    const saldo = chiuso ? saldoConto(carta, movimenti, piuUnGiorno(chiusura)) : saldoConto(carta, movimenti);
-    return { carta, data, chiusura, importo: Math.max(0, Math.round(-saldo * 100) / 100), stimato: !chiuso };
+    if (!chiuso) return { carta, data, chiusura, importo: Math.max(0, Math.round(-saldoConto(carta, movimenti) * 100) / 100), stimato: true };
+    // Estratto conto chiuso: tolgo quanto già versato sulla carta dopo la chiusura (l'addebito registrato in anticipo o il giorno stesso).
+    const dovuto = Math.max(0, -saldoConto(carta, movimenti, piuUnGiorno(chiusura)));
+    const versato = movimenti.filter((x) => !x.eliminato && x.tipo === 'giroconto' && x.contoDestId === carta.id && x.data > chiusura).reduce((t, x) => t + x.importo, 0);
+    const resto = Math.round((dovuto - versato) * 100) / 100;
+    if (resto <= 0.005) continue; // già addebitato: guardo il mese dopo
+    return { carta, data, chiusura, importo: resto, stimato: false };
   }
   return null;
 }
