@@ -157,11 +157,12 @@ export function Home() {
                 const cop = copertura.get(c.id);
                 const rischio = !!cop && (cop.netto < 0 || !!cop.primoScoperto);
                 return (
-                  <div className="chip-conto" key={c.id} style={rischio ? { borderColor: 'var(--bad-fill)', background: '#FDF1EF' } : undefined}>
+                  <button type="button" className="chip-conto" key={c.id} onClick={() => vai(`movimenti?conto=${c.id}`)} aria-label={`Movimenti di ${c.nome}`}
+                    style={{ textAlign: 'left', font: 'inherit', color: 'inherit', cursor: 'pointer', ...(rischio ? { borderColor: 'var(--bad-fill)', background: '#FDF1EF' } : {}) }}>
                     <div className="small muted">{c.nome}</div>
                     <div className="num" style={{ fontSize: 16, fontWeight: 700, color: v < 0 || rischio ? 'var(--bad-text)' : undefined }}>{euro(v)}</div>
                     {cop && <div className={`small num ${rischio ? 'bad-text' : 'muted'}`}>netto carte {euro(cop.netto)}</div>}
-                  </div>
+                  </button>
                 );
               })}
             </div>
