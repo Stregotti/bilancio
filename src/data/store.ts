@@ -3,6 +3,23 @@
 import { useSyncExternalStore } from 'react';
 import type { Budget, Categoria, Conto, Impostazioni, Movimento, Nota, Posizione, Previsione, Proposta, Ricorrente } from './types';
 import { IMPOSTAZIONI_DEFAULT } from './types';
+
+/**
+ * Ordine delle categorie: le macro-categorie restano nel loro ordine, dentro ciascuna le voci vanno in ordine
+ * alfabetico con «Altre…» / «Altro…» sempre in fondo. Rinumera «ordine», così vale ovunque l'app ordini per ordine.
+ */
+export function ordinaCategorie(categorie: Categoria[]): Categoria[] {
+  const altra = (c: Categoria) => /^altr[eoi]\b/i.test(c.nome.trim());
+  const primo = new Map<string, number>();
+  for (const c of categorie) { const k = `${c.tipo}|${c.macro}`; primo.set(k, Math.min(primo.get(k) ?? Infinity, c.ordine)); }
+  const ord = [...categorie].sort((a, b) => {
+    const ka = `${a.tipo}|${a.macro}`, kb = `${b.tipo}|${b.macro}`;
+    if (ka !== kb) return (primo.get(ka)! - primo.get(kb)!) || ka.localeCompare(kb);
+    if (altra(a) !== altra(b)) return altra(a) ? 1 : -1;
+    return a.nome.localeCompare(b.nome, 'it', { sensitivity: 'base' });
+  });
+  return ord.map((c, i) => (c.ordine === i ? c : { ...c, ordine: i }));
+}
 import { CATEGORIE_NUOVE, categorieDefault, categorieFamigliaDefault } from './defaults';
 
 export interface Pacchetto {
@@ -101,6 +118,7 @@ export class Store {
   };
 
   private imposta(parziale: Partial<Stato>) {
+    if (parziale.categorie) parziale = { ...parziale, categorie: ordinaCategorie(parziale.categorie) };
     this.stato = { ...this.stato, ...parziale };
     this.ascoltatori.forEach((fn) => fn());
   }
