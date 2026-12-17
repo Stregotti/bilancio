@@ -169,6 +169,7 @@ export const ISTRUZIONI: Capitolo[] = [
       ] },
       { id: 'cashflow', titolo: 'Cash flow', righe: [
         'Per ogni periodo: entrate e uscite **previste** contro **effettive**, e la **cassa prevista** a fine periodo.',
+        "In alto: saldo conti e carte **a inizio periodo** (uguali in Previsto ed Effettivo), in fondo la situazione **di oggi**. Le spese con carta contano quando le fai; l'**addebito della carta** abbassa i conti e il debito delle carte dello stesso importo, quindi **non cambia la cassa netta**.",
         "Tocca una voce per impostare l'importo previsto e le **partite straordinarie** (es. parte della tredicesima sul conto del mutuo).",
       ] },
       { id: 'scorciatoie', titolo: 'Scorciatoie delle previsioni', righe: [

@@ -120,6 +120,7 @@ export function CashFlowVista() {
       </>
     );
   };
+  const inCorso = !futuro && p.fine > oggi();
   const libere = vociLibere(s, cf.entrate.map((r) => r.voce), cf.uscite.map((r) => r.voce));
 
   return (
@@ -133,18 +134,20 @@ export function CashFlowVista() {
       <section className="scheda pad">
         <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr 1fr', gap: '7px 6px', alignItems: 'baseline' }}>
           <span /><span className="small muted" style={{ textAlign: 'right' }}>Previsto</span><span className="small muted" style={{ textAlign: 'right' }}>Effettivo</span>
-          {riga(futuro ? 'Saldo conti oggi' : 'Saldo conti', n(cf.contiIniziale), futuro ? '—' : n(cf.contiIniziale), 'sotto')}
-          {riga('− Carte da addebitare', cf.carteIniziale === null ? '—' : euro(-cf.carteIniziale), futuro || cf.carteIniziale === null ? '—' : euro(-cf.carteIniziale), 'sotto')}
+          {riga(futuro ? 'Saldo conti oggi' : 'Saldo conti iniziale', n(cf.contiIniziale), futuro ? '—' : n(cf.contiIniziale), 'sotto')}
+          {riga(futuro ? '− Carte da addebitare' : '− Carte da addebitare iniziali', cf.carteIniziale === null ? '—' : euro(-cf.carteIniziale), futuro || cf.carteIniziale === null ? '—' : euro(-cf.carteIniziale), 'sotto')}
           {riga(futuro ? 'Cassa netta di oggi' : 'Cassa netta iniziale', n(cf.cassaIniziale), futuro ? '—' : n(cf.cassaIniziale), 'normale', (cf.cassaIniziale ?? 0) < 0, !futuro && (cf.cassaIniziale ?? 0) < 0)}
           {riga('+ Entrate', euro(cf.totali.entrateP), euro(cf.totali.entrateC))}
           {riga('− Uscite', euro(cf.totali.usciteP), euro(cf.totali.usciteC))}
           {cf.altriMovimenti !== null && Math.abs(cf.altriMovimenti) >= 0.01 && riga('± Giroconti e altro', '', `${cf.altriMovimenti > 0 ? '+' : ''}${euro(cf.altriMovimenti)}`)}
+          {cf.contiFinale !== null && riga(inCorso ? 'Saldo conti oggi' : 'Saldo conti finale', '', n(cf.contiFinale), 'sotto')}
+          {cf.carteFinale !== null && riga(inCorso ? '− Carte da addebitare oggi' : '− Carte da addebitare a fine periodo', '', euro(-cf.carteFinale), 'sotto')}
           {riga('Cassa netta finale', n(finaleP), n(cf.cassaFinale), 'forte', (finaleP ?? 0) < 0, (cf.cassaFinale ?? 0) < 0)}
         </div>
         <p className="small muted" style={{ margin: '10px 0 0' }}>
           {cf.cassaIniziale === null
             ? 'La cassa si calcola dai saldi di apertura (1° dicembre 2026) in poi; prima di allora trovi solo entrate e uscite.'
-            : <>Cassa netta = conti "Nel Cash Flow" meno le carte che vi verranno addebitate. Le spese con carta contano come uscite quando le fai.{futuro ? ' Periodo non ancora iniziato: la previsione parte dalla situazione di oggi.' : ''}</>}
+            : <>Cassa netta = conti "Nel Cash Flow" meno le carte che vi verranno addebitate. Le spese con carta contano come uscite quando le fai: l'addebito della carta abbassa il saldo dei conti e, di pari importo, il debito delle carte, quindi non cambia la cassa netta. Le prime righe sono la situazione a inizio periodo, quelle in fondo la situazione {inCorso ? 'di oggi' : 'a fine periodo'}.{futuro ? ' Periodo non ancora iniziato: la previsione parte dalla situazione di oggi.' : ''}</>}
         </p>
       </section>
 
