@@ -11,7 +11,8 @@ export function EditorCategorie() {
   const [aperta, setAperta] = useState<Categoria | null>(null);
   const cat = s.categorie.filter((c) => c.tipo === tipo).sort((a, b) => a.ordine - b.ordine);
   const macro = [...new Set(cat.map((c) => c.macro))];
-  const voci = [...new Set(cat.map((c) => c.voceCashFlow).filter((v): v is string => !!v))];
+  const predefinita = tipo === 'entrata' ? 'Altre entrate' : 'Altre spese';
+  const voci = [...new Set(cat.map((c) => c.voceCashFlow).filter((v): v is string => !!v && v !== predefinita))].sort((a, b) => a.localeCompare(b, 'it'));
 
   async function salva(c: Categoria) {
     const nome = c.nome.trim(), m = c.macro.trim();
@@ -31,16 +32,9 @@ export function EditorCategorie() {
     return (
       <>
         <label className="campo">Nome<input value={aperta.nome} onChange={(e) => setAperta({ ...aperta, nome: e.target.value })} autoFocus /></label>
-        <label className="campo">Macro-categoria
-          <input list="elenco-macro" value={aperta.macro} onChange={(e) => setAperta({ ...aperta, macro: e.target.value })} />
-          <datalist id="elenco-macro">{macro.map((m) => <option key={m} value={m} />)}</datalist>
-        </label>
-        <p className="small muted" style={{ margin: 0 }}>Scrivi un nome nuovo per creare una nuova macro-categoria.</p>
-        <label className="campo">Voce di Cash Flow
-          <input list="elenco-voci" value={aperta.voceCashFlow ?? ''} onChange={(e) => setAperta({ ...aperta, voceCashFlow: e.target.value })} placeholder={aperta.tipo === 'entrata' ? 'Altre entrate' : 'Altre spese'} />
-          <datalist id="elenco-voci">{voci.map((v) => <option key={v} value={v} />)}</datalist>
-        </label>
-        <p className="small muted" style={{ margin: 0 }}>La riga del Cash Flow in cui finisce questa voce. Un nome nuovo crea una riga nuova.</p>
+        <SceltaONuova etichetta="Macro-categoria" valore={aperta.macro} opzioni={macro} nuova="Nuova macro-categoria…" onCambia={(v) => setAperta({ ...aperta, macro: v })} />
+        <SceltaONuova etichetta="Voce di Cash Flow" valore={aperta.voceCashFlow ?? ''} opzioni={voci} vuota={predefinita} nuova="Nuova voce…" onCambia={(v) => setAperta({ ...aperta, voceCashFlow: v || undefined })} />
+        <p className="small muted" style={{ margin: 0 }}>La riga del Cash Flow in cui finisce questa categoria. «Nuova voce…» crea una riga nuova.</p>
         {esiste && <p className="small muted" style={{ margin: 0 }}>Usata in {usi} movimenti: rinominarla aggiorna anche quelli.</p>}
         <button type="button" className="btn pieno largo" onClick={() => salva(aperta)}>Salva</button>
         {esiste && (
@@ -69,6 +63,24 @@ export function EditorCategorie() {
         </section>
       ))}
       <button type="button" className="btn bordo largo" onClick={() => nuova('')}>Nuova macro-categoria</button>
+    </>
+  );
+}
+
+/** Menu a tendina con le scelte esistenti e «Nuova…», che apre un campo di testo (le liste suggerite non funzionano su iPhone). */
+function SceltaONuova({ etichetta, valore, opzioni, vuota, nuova, onCambia }: { etichetta: string; valore: string; opzioni: string[]; vuota?: string; nuova: string; onCambia: (v: string) => void }) {
+  const [scrivi, setScrivi] = useState(!!valore && !opzioni.includes(valore) && valore !== vuota);
+  const NUOVA = '__nuova__';
+  return (
+    <>
+      <label className="campo">{etichetta}
+        <select value={scrivi ? NUOVA : valore === vuota ? '' : valore} onChange={(e) => { if (e.target.value === NUOVA) { setScrivi(true); onCambia(''); } else { setScrivi(false); onCambia(e.target.value); } }}>
+          {vuota !== undefined ? <option value="">{vuota}</option> : !valore && !scrivi && <option value="">Scegli…</option>}
+          {opzioni.map((o) => <option key={o} value={o}>{o}</option>)}
+          <option value={NUOVA}>{nuova}</option>
+        </select>
+      </label>
+      {scrivi && <label className="campo">Nome della {etichetta.toLowerCase()}<input value={valore} onChange={(e) => onCambia(e.target.value)} autoFocus /></label>}
     </>
   );
 }
