@@ -21,24 +21,55 @@ export function ratePagate(p: PianoRate, data: string): number {
   return n;
 }
 
-/** Piano rata per rata: quota capitale, quota interessi, residuo (ammortamento alla francese, interessi mensili). */
-export function piano(p: PianoRate): { n: number; data: string; capitale: number; interessi: number; residuo: number }[] {
-  const out = [];
+/** Rata alla francese per un capitale da rimborsare in n rate mensili. */
+export function rataFrancese(capitale: number, tassoAnnuo: number, n: number): number {
+  if (n <= 0) return capitale;
+  const r = tassoAnnuo / 12;
+  return r2(r === 0 ? capitale / n : (capitale * r) / (1 - Math.pow(1 + r, -n)));
+}
+
+export interface RigaPiano { n: number; data: string; rata: number; capitale: number; interessi: number; residuo: number }
+
+/**
+ * Piano rata per rata: quota capitale, quota interessi, residuo (ammortamento alla francese, interessi mensili).
+ * Le estinzioni parziali tolgono capitale dopo la rata che le precede; poi la rata si ricalcola sulle rate rimaste
+ * («riduce la rata», durata uguale) oppure resta uguale e il mutuo finisce prima («riduce la durata»).
+ */
+export function piano(p: PianoRate): RigaPiano[] {
+  const out: RigaPiano[] = [];
   const r = p.tassoAnnuo / 12;
-  let residuo = p.importo;
+  const est = [...(p.estinzioni ?? [])].sort((a, b) => a.data.localeCompare(b.data));
+  let residuo = p.importo, rata = p.rata, i = 0;
   for (let n = 1; n <= p.numeroRate && residuo > 0.004; n++) {
+    const data = dataRata(p, n);
+    while (i < est.length && est[i].data < data) {
+      residuo = r2(Math.max(0, residuo - est[i].importo));
+      if (est[i].riduce === 'rata') rata = rataFrancese(residuo, p.tassoAnnuo, p.numeroRate - n + 1);
+      i++;
+    }
+    if (residuo <= 0.004) break;
     const interessi = r2(residuo * r);
-    const capitale = r2(Math.min(residuo, p.rata - interessi));
+    const capitale = r2(Math.min(residuo, rata - interessi));
     residuo = r2(residuo - capitale);
-    out.push({ n, data: dataRata(p, n), capitale, interessi, residuo });
+    out.push({ n, data, rata: r2(capitale + interessi), capitale, interessi, residuo });
   }
   return out;
 }
 
+/** Debito residuo a una data: rate pagate e rimborsi anticipati fatti fino a quel giorno compreso. */
 export function residuo(p: PianoRate, data = oggiIso()): number {
-  const k = ratePagate(p, data);
-  if (k === 0) return p.importo;
-  return piano(p)[k - 1]?.residuo ?? 0;
+  const righe = piano(p).filter((x) => x.data <= data);
+  let res = righe.length ? righe[righe.length - 1].residuo : p.importo;
+  const dopo = righe.length ? righe[righe.length - 1].data : '';
+  for (const e of p.estinzioni ?? []) if (e.data >= dopo && e.data <= data) res = r2(Math.max(0, res - e.importo));
+  return res;
+}
+
+/** Rata in vigore a una data (dopo un'estinzione parziale può essere più bassa). */
+export function rataAl(p: PianoRate, data = oggiIso()): number {
+  const righe = piano(p);
+  const r = righe.find((x) => x.data.slice(0, 7) >= data.slice(0, 7)) ?? righe[righe.length - 1];
+  return r ? r.rata : p.rata;
 }
 
 /** Quota interessi della rata pagata in quella data (la rata del mese, o la più vicina). */
@@ -139,7 +170,7 @@ export function registraDebiti(pos: Posizione[]) {
 /** Se il movimento è la rata di un debito: quota interessi (spesa) e quota capitale (rimborso, non è una spesa). */
 export function divisioneRata(m: Movimento): { interessi: number; capitale: number } | null {
   if (m.tipo !== 'spesa' || !m.categoriaId || !debitiRate.length) return null;
-  const d = debitiRate.find((p) => p.categoriaRataId === m.categoriaId && Math.abs(m.importo - p.piano!.rata) < 1 && (!p.separaRateDal || m.data >= p.separaRateDal));
+  const d = debitiRate.find((p) => p.categoriaRataId === m.categoriaId && Math.abs(m.importo - rataAl(p.piano!, m.data)) < 1 && (!p.separaRateDal || m.data >= p.separaRateDal));
   if (!d) return null;
   const interessi = Math.min(m.importo, interessiRata(d.piano!, m.data));
   return { interessi, capitale: r2(m.importo - interessi) };

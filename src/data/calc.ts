@@ -255,6 +255,7 @@ export const VOCE_CONTRIBUTI = 'Contributi Famiglia';
 export const VOCE_COMUNI = 'Spese comuni anticipate';
 export const VOCE_INVESTIMENTI = 'Investimenti';
 export const VOCE_DISINVESTIMENTI = 'Disinvestimenti';
+export const VOCE_ESTINZIONI = 'Estinzioni anticipate';
 export const chiavePeriodo = (p: Periodo) => `${p.anno}-${String(p.mese + 1).padStart(2, '0')}`;
 
 export interface RigaCashFlow { voce: string; previsto: number; consuntivo: number; base?: Previsione; straordinarie: Previsione[] }
@@ -302,6 +303,7 @@ export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categori
     else if (daFamiglia(m)) add(VOCE_CONTRIBUTI, -m.importo);
     else if (m.causale === 'investimento') add(VOCE_INVESTIMENTI, m.importo);
     else if (m.causale === 'disinvestimento') add(VOCE_DISINVESTIMENTI, m.importo);
+    else if (m.causale === 'estinzione') add(VOCE_ESTINZIONI, m.importo);
   }
   const k = chiavePeriodo(p);
   const delPeriodo = previsioni.filter((x) => x.periodo === k);

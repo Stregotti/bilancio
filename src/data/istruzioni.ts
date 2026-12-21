@@ -211,6 +211,13 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'previdenza', titolo: 'Previdenza e Immobiliare', righe: [
         "Un valore per posizione, da aggiornare quando arriva l'estratto.",
       ], visibile: (c) => c.previdenza || c.immobiliare },
+      { id: 'estinzione', titolo: 'Estinzione parziale del mutuo', righe: [
+        'Nella scheda del mutuo (Patrimonio → il debito) tocca **Registra un rimborso anticipato**: importo, data e conto da cui esce.',
+        "Scegli **Riduce la rata** (la durata resta uguale e la rata si ricalcola sul debito rimasto) oppure **Riduce la durata** (la rata resta uguale e il mutuo finisce prima). Vedi subito la nuova rata o la nuova data di fine.",
+        "Non registrarlo come spesa «Mutuo»: è tutto capitale. **Non è una spesa** e non pesa sul Bilancio né sul budget; nel Cash Flow va nella voce **Estinzioni anticipate**.",
+        "Il patrimonio netto non cambia il giorno del rimborso: la liquidità scende e il debito scende dello stesso importo (cresce l'immobiliare netto). Da lì in poi paghi meno interessi.",
+        "Se c'è la spesa ricorrente della rata, l'app può aggiornarla alla nuova rata; le rate successive vengono riconosciute e divise in capitale e interessi.",
+      ] },
       { id: 'vincolato', titolo: 'Vincolato per i figli', righe: [
         "Le posizioni con **Vincolata per** (es. il nome di un figlio) stanno in una sezione a parte, con una sotto-sezione per figlio che si apre con un tocco: investimenti, previdenza e altro insieme.",
         'Non contano in «Quanto puoi usare» né nella quota di Famiglia del patrimonio personale.',

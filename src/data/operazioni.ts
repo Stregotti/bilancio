@@ -8,19 +8,25 @@ import { conValore } from '../importa/valori';
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
 
-export interface DatiOperazione { tipo: OperazionePosizione['tipo']; data: string; importo: number; contoId?: string; totale?: boolean }
+export interface DatiOperazione { tipo: OperazionePosizione['tipo']; data: string; importo: number; contoId?: string; totale?: boolean; riduce?: 'rata' | 'durata' }
 
 /** Calcola la posizione dopo l'operazione e il movimento sul conto (se c'è). */
 export function applicaOperazione(pos: Posizione, d: DatiOperazione): { posizione: Posizione; movimento?: Omit<Movimento, 'creatoIl' | 'modificatoIl'> } {
   const id = `op-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-  const prima = { capitale: pos.capitale, valore: pos.valore, dataValore: pos.dataValore, chiusa: pos.chiusa, dataChiusura: pos.dataChiusura };
+  const prima = { capitale: pos.capitale, valore: pos.valore, dataValore: pos.dataValore, chiusa: pos.chiusa, dataChiusura: pos.dataChiusura, piano: pos.piano };
   const capitale = pos.capitale ?? 0;
   const valore = pos.valore ?? capitale;
   const op: OperazionePosizione = { id, data: d.data, tipo: d.tipo, importo: r2(d.importo), contoId: d.contoId, prima };
   let nuova: Posizione;
   let movimento: Omit<Movimento, 'creatoIl' | 'modificatoIl'> | undefined;
 
-  if (d.tipo === 'acquisto') {
+  if (d.tipo === 'estinzione') {
+    // Debito: rimborso anticipato di capitale. Esce dal conto (non è una spesa) e il debito scende dello stesso importo.
+    nuova = pos.piano
+      ? { ...pos, piano: { ...pos.piano, estinzioni: [...(pos.piano.estinzioni ?? []), { data: d.data, importo: r2(d.importo), riduce: d.riduce ?? 'rata' }] } }
+      : conValore(pos, r2(Math.max(0, (pos.valore ?? capitale) - d.importo)), d.data, pos.capitale);
+    if (d.contoId) movimento = { id: `inv-${id}`, data: d.data, tipo: 'giroconto', importo: r2(d.importo), contoId: d.contoId, causale: 'estinzione', posizioneId: pos.id, descrizione: `Estinzione parziale · ${pos.nome}` };
+  } else if (d.tipo === 'acquisto') {
     nuova = conValore({ ...pos, chiusa: false, dataChiusura: undefined }, r2(valore + d.importo), d.data, r2(capitale + d.importo));
     if (d.contoId) movimento = { id: `inv-${id}`, data: d.data, tipo: 'giroconto', importo: r2(d.importo), contoId: d.contoId, causale: 'investimento', posizioneId: pos.id, descrizione: `Investimento · ${pos.nome}` };
   } else if (d.tipo === 'vendita') {

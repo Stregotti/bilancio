@@ -11,7 +11,7 @@ export interface Movimento {
   contoId: string;
   contoDestId?: string; // solo giroconti
   categoriaId?: string; // spese ed entrate
-  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro' | 'investimento' | 'disinvestimento' | 'conguaglio' | 'conguaglio_famiglia' | 'rimborso_componente' | 'restituzione_contributo' | 'dalla_famiglia' | 'contributo_componente'; // giroconti (restituzione_contributo: entrata negativa della Famiglia)
+  causale?: 'contributo_famiglia' | 'addebito_carta' | 'prelievo' | 'altro' | 'investimento' | 'disinvestimento' | 'conguaglio' | 'conguaglio_famiglia' | 'rimborso_componente' | 'restituzione_contributo' | 'dalla_famiglia' | 'contributo_componente' | 'estinzione'; // estinzione: rimborso anticipato di un debito (esce dal conto, riduce il debito) // giroconti (restituzione_contributo: entrata negativa della Famiglia)
   conguaglioId?: string; // personale: il conguaglio della Famiglia a cui corrisponde il bonifico
   posizioneId?: string; // investimento / disinvestimento: la posizione del Patrimonio
   descrizione?: string;
@@ -121,7 +121,8 @@ export interface Nota {
 export type ClassePatrimonio = 'investimenti' | 'startup' | 'previdenza' | 'immobiliare' | 'debito' | 'altro';
 export interface Valorizzazione { data: string; valore: number; capitale?: number }
 /** Mutuo o prestito a rate costanti (alla francese): il debito residuo si calcola dalla data. */
-export interface PianoRate { importo: number; tassoAnnuo: number; numeroRate: number; rata: number; primaRata: string /* AAAA-MM-GG */ }
+export interface EstinzioneParziale { data: string; importo: number; riduce: 'rata' | 'durata' } // rimborso anticipato di capitale
+export interface PianoRate { importo: number; tassoAnnuo: number; numeroRate: number; rata: number; primaRata: string /* AAAA-MM-GG */; estinzioni?: EstinzioneParziale[] }
 
 export interface Posizione {
   id: string;
@@ -199,10 +200,10 @@ export interface Proposta {
 export interface OperazionePosizione {
   id: string;
   data: string;
-  tipo: 'acquisto' | 'vendita' | 'azzeramento';
+  tipo: 'acquisto' | 'vendita' | 'azzeramento' | 'estinzione';
   importo: number;        // pagato (acquisto) o incassato netto (vendita); 0 per l'azzeramento
   contoId?: string;
   movimentoId?: string;
   realizzato?: number;    // vendita e azzeramento: guadagno (+) o perdita (−) rispetto al capitale
-  prima: Pick<Posizione, 'capitale' | 'valore' | 'dataValore' | 'chiusa' | 'dataChiusura'>; // per annullare
+  prima: Pick<Posizione, 'capitale' | 'valore' | 'dataValore' | 'chiusa' | 'dataChiusura' | 'piano'>; // per annullare
 }

@@ -4,7 +4,7 @@ import { store, useContabilita, useStato, useStatoDi } from '../data/store';
 import type { ClassePatrimonio, PianoRate, Posizione } from '../data/types';
 import { contoEconomico, euro, euroVisibile, MESI_BREVI, nelPeriodo, saldoConto } from '../data/calc';
 import {
-  andamento, attive, COLORI_CLASSI, NOMI_CLASSI, oggiIso, piano as pianoRate, ratePagate, residuo, riepilogo, valore, valorePrudente, type ClasseRiepilogo,
+  andamento, attive, COLORI_CLASSI, NOMI_CLASSI, oggiIso, piano as pianoRate, rataAl, ratePagate, residuo, riepilogo, valore, valorePrudente, type ClasseRiepilogo,
 } from '../data/patrimonio';
 import { INFO_PER_TITOLO } from '../data/istruzioni';
 import { Icona, Info, TestataChiara, toast, useRotta, vai } from '../ui/comuni';
@@ -301,7 +301,7 @@ function RigaPosizione({ p }: { p: Posizione }) {
   const v = valore(p);
   const sotto = [
     p.classe === 'startup' && p.statoStartup && p.chiusa ? STATI[p.statoStartup] : '',
-    p.classe === 'debito' && p.piano ? `${p.piano.numeroRate - ratePagate(p.piano, oggiIso())} rate da ${euro(p.piano.rata, true)}` : '',
+    p.classe === 'debito' && p.piano ? `${pianoRate(p.piano).filter((x) => x.data > oggiIso()).length} rate da ${euro(pianoRate(p.piano).find((x) => x.data > oggiIso())?.rata ?? rataAl(p.piano), true)}` : '',
     p.classe === 'investimenti' && !p.chiusa ? '' : p.tipo, p.piattaforma, p.vincolataPer ? `vincolato per ${p.vincolataPer}` : '',
     p.classe !== 'debito' ? (p.dataValore ? `${giorniDa(p.dataValore) > 92 ? '⚠ ' : ''}valore al ${dataBreve(p.dataValore)}` : 'valore da aggiornare') : '',
   ].filter(Boolean).join(' · ');
@@ -393,8 +393,12 @@ export function SchedaPosizione() {
             <label className="campo">Prima rata<input type="date" value={piano.primaRata} onChange={(e) => setPiano({ primaRata: e.target.value })} /></label>
             {piano.importo > 0 && piano.numeroRate > 0 && (
               <div className="scheda pad small" style={{ fontSize: 13 }}>
-                Debito residuo oggi: <b>{euroVisibile(residuo(piano), true)}</b> · rate pagate {ratePagate(piano, oggiIso())} di {piano.numeroRate}
-                {(() => { const prossima = pianoRate(piano)[ratePagate(piano, oggiIso())]; return prossima ? <> · prossima rata {dataBreve(prossima.data)}: {euroVisibile(prossima.capitale, true)} capitale + {euroVisibile(prossima.interessi, true)} interessi</> : null; })()}
+                {(() => {
+                  const righe = pianoRate(piano), pagate = righe.filter((x) => x.data <= oggiIso()).length, prossima = righe[pagate];
+                  return <>Debito residuo oggi: <b>{euroVisibile(residuo(piano), true)}</b> · rate pagate {pagate} di {righe.length}
+                    {prossima ? <> · prossima rata {dataBreve(prossima.data)}: {euroVisibile(prossima.rata, true)} ({euroVisibile(prossima.capitale, true)} capitale + {euroVisibile(prossima.interessi, true)} interessi)</> : null}
+                    {(piano.estinzioni ?? []).length > 0 && <> · {piano.estinzioni!.length === 1 ? '1 estinzione parziale' : `${piano.estinzioni!.length} estinzioni parziali`}, ultima fine mutuo {dataBreve(righe[righe.length - 1]?.data ?? '')}</>}</>;
+                })()}
               </div>
             )}
             <label className="campo">Casa a cui si riferisce
@@ -446,6 +450,7 @@ export function SchedaPosizione() {
           </>
         )}
         {es && !debito && es.classe !== 'previdenza' && <Operazioni pos={es} conti={contiOperazioni} />}
+        {es && debito && <EstinzioneParziale pos={es} conti={contiOperazioni} />}
         <button type="button" className="interruttore" aria-pressed={!!p.chiusa} onClick={() => set({ chiusa: !p.chiusa, dataChiusura: p.chiusa ? undefined : oggiIso() })}><span className="traccia" />Chiusa senza movimento sul conto (es. scaduta)</button>
         <label className="campo">Note<textarea value={p.note ?? ''} onChange={(e) => set({ note: e.target.value || undefined })} /></label>
         {(p.storico?.length ?? 0) > 1 && (
@@ -525,6 +530,86 @@ function Operazioni({ pos, conti }: { pos: Posizione; conti: { id: string; nome:
     </section>
   );
 }
+
+// ---------- Estinzione parziale di un debito (mutuo) ----------
+function EstinzioneParziale({ pos, conti }: { pos: Posizione; conti: { id: string; nome: string }[] }) {
+  const s = useStato();
+  const [aperta, setAperta] = useState(false);
+  const [importo, setImporto] = useState('');
+  const [data, setData] = useState(oggiIso());
+  const [contoId, setContoId] = useState(conti[0]?.id ?? '');
+  const [riduce, setRiduce] = useState<'rata' | 'durata'>('rata');
+  const v = Math.round((Number(importo.replace(/\./g, '').replace(',', '.')) || 0) * 100) / 100;
+  const ops = (pos.operazioni ?? []).filter((o) => o.tipo === 'estinzione');
+  const nomeConto = (id?: string) => conti.find((c) => c.id === id)?.nome ?? '';
+  // Anteprima del piano dopo l'estinzione.
+  const dopo = pos.piano && v > 0 ? { ...pos.piano, estinzioni: [...(pos.piano.estinzioni ?? []), { data, importo: v, riduce }] } : undefined;
+  const rataPrima = pos.piano ? pianoRate(pos.piano).find((x) => x.data > data)?.rata ?? rataAl(pos.piano, data) : 0;
+  const rataDopo = dopo ? pianoRate(dopo).find((x) => x.data > data)?.rata ?? 0 : 0;
+  const fineDopo = dopo ? pianoRate(dopo).slice(-1)[0]?.data : undefined;
+  // La spesa ricorrente della rata (stessa categoria e importo della rata in vigore): si può aggiornare insieme.
+  const ricorrente = pos.categoriaRataId ? s.ricorrenti.find((r) => r.attiva && r.tipo === 'spesa' && r.categoriaId === pos.categoriaRataId && Math.abs(r.importo - rataPrima) < 1) : undefined;
+  const [aggiornaRic, setAggiornaRic] = useState(true);
+
+  async function registra() {
+    if (v <= 0) return toast("Scrivi l'importo");
+    if (!contoId) return toast('Scegli il conto');
+    const resto = residuo(pos.piano ?? { importo: pos.valore ?? 0, tassoAnnuo: 0, numeroRate: 0, rata: 0, primaRata: data }, data);
+    if (pos.piano && v > resto + 0.01) return toast(`Il debito residuo al ${dataBreve(data)} è ${euro(resto)}`);
+    const testo = `Escono ${euro(v)} da ${nomeConto(contoId)} e il debito scende di ${euro(v)}. Non è una spesa: nel Cash Flow va in «Estinzioni anticipate».`
+      + (pos.piano && riduce === 'rata' ? ` Nuova rata: ${euro(rataDopo)}.` : pos.piano ? ` La rata resta ${euro(rataPrima)}, il mutuo finisce il ${dataBreve(fineDopo ?? '')}.` : '');
+    if (!confirm(testo)) return;
+    await eseguiOperazione(store, pos, { tipo: 'estinzione', data, importo: v, contoId, riduce });
+    if (ricorrente && aggiornaRic && riduce === 'rata' && Math.abs(rataDopo - ricorrente.importo) >= 0.01) await store.salvaRicorrente({ ...ricorrente, importo: rataDopo });
+    toast('Estinzione registrata');
+    setAperta(false); setImporto('');
+    vai('patrimonio');
+  }
+
+  return (
+    <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <b style={{ fontSize: 15, display: 'flex', alignItems: 'center' }}>Estinzione parziale<Info a="patrimonio/estinzione" piccola /></b>
+      {!aperta ? <button type="button" className="btn bordo" onClick={() => setAperta(true)}>Registra un rimborso anticipato</button> : (
+        <>
+          <div className="due">
+            <label className="campo">Importo rimborsato<input inputMode="decimal" value={importo} onChange={(e) => setImporto(e.target.value)} placeholder="0,00" /></label>
+            <label className="campo">Data<input type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
+          </div>
+          <label className="campo">Dal conto
+            <select value={contoId} onChange={(e) => setContoId(e.target.value)}>
+              <option value="">Scegli…</option>
+              {conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          </label>
+          {pos.piano && (
+            <>
+              <div className="segmenti" role="group" aria-label="Effetto">
+                <button type="button" aria-pressed={riduce === 'rata'} onClick={() => setRiduce('rata')}>Riduce la rata</button>
+                <button type="button" aria-pressed={riduce === 'durata'} onClick={() => setRiduce('durata')}>Riduce la durata</button>
+              </div>
+              {v > 0 && <div className="small muted">{riduce === 'rata' ? <>Rata da <b>{euro(rataPrima)}</b> a <b>{euro(rataDopo)}</b>, durata invariata.</> : <>Rata invariata ({euro(rataPrima)}), fine del mutuo il <b>{dataBreve(fineDopo ?? '')}</b>.</>}</div>}
+              {ricorrente && riduce === 'rata' && <button type="button" className="interruttore" aria-pressed={aggiornaRic} onClick={() => setAggiornaRic(!aggiornaRic)}><span className="traccia" />Aggiorna anche la spesa ricorrente «{ricorrente.descrizione}»</button>}
+            </>
+          )}
+          <button type="button" className="btn pieno" onClick={registra}>Registra estinzione</button>
+        </>
+      )}
+      {ops.length > 0 && (
+        <div className="small" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          {[...ops].reverse().slice(0, 8).map((o) => (
+            <div key={o.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+              <span>{dataBreve(o.data)} · Estinzione parziale{o.contoId ? ` · ${nomeConto(o.contoId)}` : ''}</span>
+              <span className="num">{euro(o.importo)}
+                {o.id === (pos.operazioni ?? []).slice(-1)[0]?.id && <button type="button" className="link" style={{ marginLeft: 6, minHeight: 32 }} onClick={async () => { if (confirm("Annullare l'ultima estinzione? Il piano torna com'era e il movimento sul conto viene eliminato.")) { await annullaUltima(store, pos); toast('Estinzione annullata'); vai('patrimonio'); } }}>annulla</button>}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
 
 // ---------- Aggiornamento dei valori da file ----------
 export function AggiornaValori() {
