@@ -103,6 +103,12 @@ export function Movimenti({ soloComuni, contoId, filtro, giorno, delta: deltaIni
                 <b className="num" style={{ fontSize: 17 }}>{euro(cp ? cp.ordinari + cp.straordinari : cr ? cr.straordinari : tot, true)}</b>
               </div>
               {cp && <div className="small muted num">ordinari {euro(cp.ordinari, true)} · straordinari {euro(cp.straordinari, true)}</div>}
+              {filtro === 'entrate' && (s.impostazioni.membri ?? []).length > 0 && (() => {
+                // Famiglia: entrate per componente (contributi dai vostri conti) e altre entrate.
+                const per = new Map<string, number>();
+                for (const m of lista) { const k = m.categoriaId?.startsWith('fe-contributo-') ? m.categoriaId.slice(14) : ''; per.set(k, (per.get(k) ?? 0) + m.importo); }
+                return <div className="small muted num">{(s.impostazioni.membri ?? []).map((x) => `${x.nome} ${euro(per.get(x.id) ?? 0, true)}`).join(' · ')}{per.get('') ? ` · altre entrate ${euro(per.get('')!, true)}` : ''}</div>;
+              })()}
               <button type="button" className="btn bordo" onClick={() => vai('movimenti')}>Tutti i movimenti</button>
             </div>
           );
