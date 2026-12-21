@@ -8,7 +8,7 @@ import { controllaDopoSalvataggio } from './data/avvisi';
 import { Nav, Toast, useRotta } from './ui/comuni';
 import { Home } from './screens/Home';
 import { Inserimento } from './screens/Inserimento';
-import { Movimenti } from './screens/Movimenti';
+import { Movimenti, type FiltroMovimenti } from './screens/Movimenti';
 import { Bilancio, BudgetCashFlow, Report } from './screens/Report';
 import { Patrimonio } from './screens/Patrimonio';
 import { Proposte } from './screens/Proposte';
@@ -46,7 +46,8 @@ function App() {
           <button type="button" className="btn pieno" onClick={aggiornamento}>Aggiorna</button>
         </div>
       )}
-      {sezione === 'movimenti' ? <Movimenti key={parametri.get('conto') ?? ''} soloComuni={parametri.get('comuni') === '1'} contoId={parametri.get('conto') || undefined} />
+      {sezione === 'movimenti' ? <Movimenti key={`${parametri.get('conto') ?? ''}|${parametri.get('filtro') ?? ''}|${parametri.get('d') ?? ''}`} soloComuni={parametri.get('comuni') === '1'} contoId={parametri.get('conto') || undefined}
+        filtro={(parametri.get('filtro') as FiltroMovimenti) || undefined} giorno={parametri.get('g') ? Number(parametri.get('g')) : undefined} delta={parametri.get('d') ? Number(parametri.get('d')) : undefined} />
         : sezione === 'bilancio' ? <Bilancio />
         : sezione === 'budget' ? <BudgetCashFlow key={parametri.get('cf') ?? ''} cashFlow={parametri.get('cf') === '1'} />
         : sezione === 'patrimonio' ? <Patrimonio key={parametri.get('conti') ?? ''} conti={parametri.get('conti') === '1'} />

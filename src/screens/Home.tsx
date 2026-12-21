@@ -93,25 +93,25 @@ export function Home() {
           ) : <div style={{ fontSize: 13, opacity: 0.9 }}>Nessun budget per il mese</div>}
         </div>
         <div className="tessere tre">
-          <div className="tessera">
+          <button type="button" className="tessera" onClick={() => vai(`movimenti?filtro=entrate&g=${g}&d=${delta}`)} style={{ textAlign: 'left', border: 0, color: 'inherit', font: 'inherit' }}>
             <div className="small" style={{ opacity: 0.9 }}>Entrate</div>
             <div className="v num">{euro(ce.entrate)}</div>
             {famiglia && ce.entrate > 0 && <div className="small" style={{ opacity: 0.85 }}>contributi {euro(cr.ordinari)}{Math.abs(cr.altreEntrate) >= 0.01 ? ` · altre ${euro(cr.altreEntrate)}` : ''}</div>}
-          </div>
-          <button type="button" className="tessera" onClick={() => vai('bilancio')} style={{ textAlign: 'left', border: 0, color: 'inherit', font: 'inherit' }}>
+          </button>
+          <button type="button" className="tessera" onClick={() => vai(`movimenti?filtro=${famiglia ? 'anticipate' : 'famiglia'}&g=${g}&d=${delta}`)} style={{ textAlign: 'left', border: 0, color: 'inherit', font: 'inherit' }}>
             <div className="small" style={{ opacity: 0.9 }}>{famiglia ? 'Pagate da voi' : 'Alla Famiglia'}</div>
             <div className="v num">{euro(famiglia ? cr.straordinari : cp.ordinari + cp.straordinari)}</div>
             {famiglia
               ? <div className="small" style={{ opacity: 0.85 }}>spese anticipate: contributi straordinari</div>
               : <div className="small num" style={{ opacity: 0.85 }}><div className="riga1">ordin. {euro(cp.ordinari)}</div><div className="riga1">straord. {euro(cp.straordinari)}</div></div>}
           </button>
-          <div className="tessera">
+          <button type="button" className="tessera" onClick={() => vai('bilancio')} style={{ textAlign: 'left', border: 0, color: 'inherit', font: 'inherit' }}>
             <div className="small" style={{ opacity: 0.9 }}>{famiglia ? 'Avanzo' : 'Risparmio'}</div>
             <div className="v num">{euro(ce.risparmio)}</div>
             <div className="small" style={{ opacity: 0.85 }}>{famiglia
               ? (ce.entrate + cr.straordinari >= 100 ? `${Math.round((ce.risparmio / (ce.entrate + cr.straordinari)) * 100)}% di entrate e contributi` : 'giroconti non ancora arrivati')
               : tasso !== null ? `${tasso}% delle entrate · obiettivo ${Math.round(s.impostazioni.obiettivoRisparmio * 100)}%` : 'stipendio non arrivato'}</div>
-          </div>
+          </button>
         </div>
       </header>
 

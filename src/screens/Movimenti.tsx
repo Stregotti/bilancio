@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { store, useStato, useStatoDi } from '../data/store';
-import { daIso, euro, euroSegno, nelPeriodo, oggi, periodoDi, saldoConto, spostaPeriodo, MESI } from '../data/calc';
+import { contributiPersonali, contributiRicevuti, daFamiglia, daIso, euro, euroSegno, nelPeriodo, oggi, periodoDi, saldoConto, spostaPeriodo, MESI } from '../data/calc';
 import { AllineaSaldo } from './AllineaSaldo';
 import type { Movimento } from '../data/types';
 import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
@@ -18,10 +18,19 @@ function importoCercato(t: string): string | null {
 }
 const importoTesto = (m: Movimento) => Math.abs(m.importo).toFixed(2).replace('.', ',');
 
-export function Movimenti({ soloComuni, contoId }: { soloComuni: boolean; contoId?: string }) {
+// Filtri aperti dai riquadri della Home: entrate, contributi alla Famiglia (Personale), spese pagate da voi (Famiglia).
+export type FiltroMovimenti = 'entrate' | 'famiglia' | 'anticipate';
+
+export function Movimenti({ soloComuni, contoId, filtro, giorno, delta: deltaIniziale }: { soloComuni: boolean; contoId?: string; filtro?: FiltroMovimenti; giorno?: number; delta?: number }) {
   const s = useStato();
-  const g = s.impostazioni.giornoInizioPeriodo;
-  const [delta, setDelta] = useState(0);
+  const g = giorno ?? s.impostazioni.giornoInizioPeriodo;
+  const [delta, setDelta] = useState(deltaIniziale ?? 0);
+  const anticipi = new Set(s.conti.filter((c) => c.membro).map((c) => c.id));
+  const nelFiltro = (m: Movimento) => !filtro ? true
+    : filtro === 'entrate' ? m.tipo === 'entrata'
+    : filtro === 'famiglia' ? (m.tipo === 'spesa' && !!m.comune && m.statoComune !== 'rimborsata') || (m.tipo === 'giroconto' && (m.causale === 'contributo_famiglia' || m.causale === 'conguaglio_famiglia' || daFamiglia(m)))
+    : (m.tipo === 'spesa' && anticipi.has(m.contoId)) || (m.tipo === 'giroconto' && m.causale === 'rimborso_componente');
+  const TITOLI: Record<FiltroMovimenti, string> = { entrate: 'Solo le entrate', famiglia: 'Solo i contributi alla Famiglia', anticipate: 'Solo le spese pagate da voi' };
   const [testo, setTesto] = useState('');
   const [comuni, setComuni] = useState(soloComuni);
   const [allinea, setAllinea] = useState(false);
@@ -43,10 +52,11 @@ export function Movimenti({ soloComuni, contoId }: { soloComuni: boolean; contoI
       : t ? s.movimenti.filter((m) => !m.eliminato) : nelPeriodo(s.movimenti, p);
     return base
       .filter(delConto)
+      .filter(nelFiltro)
       .filter((m) => !t || [m.descrizione, nomeCat.get(m.categoriaId ?? ''), nomeConto.get(m.contoId), nomeConto.get(m.contoDestId ?? ''), m.note].some((x) => x?.toLowerCase().includes(t))
         || (!!imp && (importoTesto(m) === imp || importoTesto(m).startsWith(imp.includes(',') ? imp : imp + ','))))
       .sort((a, b) => (b.data + b.creatoIl).localeCompare(a.data + a.creatoIl));
-  }, [s.movimenti, p.inizio, testo, comuni, contoId]);
+  }, [s.movimenti, p.inizio, testo, comuni, contoId, filtro]);
 
   const gruppi = new Map<string, typeof lista>();
   lista.forEach((m) => gruppi.set(m.data, [...(gruppi.get(m.data) ?? []), m]));
@@ -82,6 +92,21 @@ export function Movimenti({ soloComuni, contoId }: { soloComuni: boolean; contoI
             {allinea && <AllineaSaldo conto={conto} chiudi={() => setAllinea(false)} />}
           </div>
         )}
+        {filtro && (() => {
+          const tot = filtro === 'entrate' ? lista.reduce((t, m) => t + m.importo, 0) : 0;
+          const cp = filtro === 'famiglia' ? contributiPersonali(lista) : null;
+          const cr = filtro === 'anticipate' ? contributiRicevuti(lista, s.conti) : null;
+          return (
+            <div className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '4px solid var(--accent)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ flex: 1 }}><div className="small muted">{p.etichetta}{testo.trim() ? ' · ricerca in tutti i periodi' : ''}</div><b style={{ fontSize: 16 }}>{TITOLI[filtro]}</b></div>
+                <b className="num" style={{ fontSize: 17 }}>{euro(cp ? cp.ordinari + cp.straordinari : cr ? cr.straordinari : tot, true)}</b>
+              </div>
+              {cp && <div className="small muted num">ordinari {euro(cp.ordinari, true)} · straordinari {euro(cp.straordinari, true)}</div>}
+              <button type="button" className="btn bordo" onClick={() => vai('movimenti')}>Tutti i movimenti</button>
+            </div>
+          );
+        })()}
         {testo.trim() && !comuni && <div className="small muted" style={{ padding: '0 4px' }}>Ricerca in tutti i periodi: {lista.length} {lista.length === 1 ? 'movimento' : 'movimenti'}.</div>}
         {!comuni && !testo.trim() ? (
           <div className="scheda" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>

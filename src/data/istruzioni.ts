@@ -41,7 +41,7 @@ export const ISTRUZIONI: Capitolo[] = [
   {
     id: 'home', titolo: 'Home', schede: [
       { id: 'home', titolo: 'Cosa mostra', righe: [
-        'Il numero grande è il **totale spese del mese** (nel Personale le sole spese tue), con la barra del budget e quanto resta. Sotto tre riquadri: entrate, contributi e risparmio (in Famiglia: avanzo).',
+        'Il numero grande è il **totale spese del mese** (nel Personale le sole spese tue), con la barra del budget e quanto resta. Sotto tre riquadri: entrate, contributi e risparmio (in Famiglia: avanzo). Tocca **Entrate** o **Alla Famiglia** (in Famiglia: **Pagate da voi**) per l\'elenco di quei movimenti nel periodo, **Risparmio** (o Avanzo) per il Bilancio.',
         "Nel Personale **Alla Famiglia** divide i contributi in **ordinari** (i versamenti pianificati, es. la quota per il mutuo) e **straordinari** (spese comuni anticipate o abbuonate e conguagli, meno i rimborsi ricevuti).",
         "In Famiglia **Pagate da voi** sono le spese pagate dai vostri conti personali (contributi straordinari); sotto **Entrate** vedi i contributi ordinari arrivati dai vostri conti.",
         "Le frecce cambiano mese; il periodo segue il giorno di inizio scelto in Impostazioni (es. dall'accredito dello stipendio).",
