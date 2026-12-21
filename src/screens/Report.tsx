@@ -145,8 +145,17 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
   const noteMesi = noteAttive(s).filter((n) => n.collegamento === 'periodo' && chiaviMesi.has(n.collegatoA ?? '')).sort((x, y) => (x.collegatoA ?? '').localeCompare(y.collegatoA ?? ''));
   const noteCat = new Map<string, string[]>();
   noteAttive(s).filter((n) => n.collegamento === 'categoria').forEach((n) => noteCat.set(n.collegatoA!, [...(noteCat.get(n.collegatoA!) ?? []), n.id]));
+  // Righe del conto economico: etichetta a sinistra, cifra in colonna a destra (mai sovrapposte).
   const riga = (t: string, v: string, extra: CSSProperties = {}) => (
-    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, ...extra }}><span>{t}</span><span className="num">{v}</span></div>
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 16, alignItems: 'baseline', fontSize: 14, ...extra }}>
+      <span>{t}</span><span className="num" style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>{v}</span>
+    </div>
+  );
+  // Dettaglio di una riga: rientrato, più piccolo, con la cifra nella stessa colonna.
+  const sotto = (t: string, v: string) => (
+    <div className="small muted" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 16, alignItems: 'baseline', marginTop: -4, paddingLeft: 12, borderLeft: '2px solid var(--line)', lineHeight: 1.35 }}>
+      <span>{t}</span><span className="num" style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>{v}</span>
+    </div>
   );
 
   return (
@@ -168,15 +177,17 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
       <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="small muted" style={{ fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>{titolo}<Info a="bilancio/voci" piccola etichetta="Istruzioni: contributi Famiglia e risparmio netto" /></div>
         {riga('Entrate', `+${euro(ce.entrate)}`, { color: 'var(--ok)' })}
-        {famiglia && ce.entrate > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', marginTop: -4 }}><span>di cui contributi ordinari dai vostri conti{Math.abs(cr.altreEntrate) >= 0.01 ? ` (altre entrate ${euro(cr.altreEntrate)})` : ''}</span><span className="num">{euro(cr.ordinari)}</span></div>}
-        {famiglia && Math.abs(ce.contributiStraordinari) >= 0.01 && riga('Contributi straordinari (spese pagate da voi)', `+${euro(ce.contributiStraordinari)}`, { color: 'var(--ok)' })}
+        {famiglia && ce.entrate > 0 && sotto('di cui contributi dai vostri conti', euro(cr.ordinari))}
+        {famiglia && Math.abs(cr.altreEntrate) >= 0.01 && sotto('di cui altre entrate', euro(cr.altreEntrate))}
+        {famiglia && Math.abs(ce.contributiStraordinari) >= 0.01 && riga('Pagate da voi (straordinari)', `+${euro(ce.contributiStraordinari)}`, { color: 'var(--ok)' })}
         {riga(famiglia ? 'Spese' : 'Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
-        {ce.capitaleRimborsato > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', marginTop: -4 }}><span>di cui quota capitale delle rate (riduce il debito, non è persa)</span><span className="num">{euro(ce.capitaleRimborsato)}</span></div>}
+        {ce.capitaleRimborsato > 0 && sotto('di cui quota capitale delle rate', euro(ce.capitaleRimborsato))}
         {!famiglia && riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
-        {!famiglia && Math.abs(ce.contributiFamiglia) >= 0.01 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', marginTop: -4 }}><span>ordinari {euro(cp.ordinari)} · straordinari {euro(cp.straordinari)}</span></div>}
-        {ce.investitoPatrimonio > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between' }}><span>Investito nel patrimonio, fuori dalle spese (es. acquisto casa)</span><span className="num">{euro(ce.investitoPatrimonio)}</span></div>}
-        {riga(`${famiglia ? "Avanzo" : "Risparmio netto"}${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
-        {ce.capitaleRimborsato > 0 && <div className="small" style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}><span>{famiglia ? 'Avanzo' : 'Risparmio'} compreso il capitale rimborsato</span><span className="num">{euro(ce.risparmio + ce.capitaleRimborsato)}</span></div>}
+        {!famiglia && Math.abs(ce.contributiFamiglia) >= 0.01 && <>{sotto('ordinari', euro(cp.ordinari))}{sotto('straordinari', euro(cp.straordinari))}</>}
+        {ce.investitoPatrimonio > 0 && riga('Investito nel patrimonio (fuori dalle spese)', euro(ce.investitoPatrimonio), { color: 'var(--muted)' })}
+        {riga(`${famiglia ? 'Avanzo' : 'Risparmio netto'}${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
+        {ce.capitaleRimborsato > 0 && sotto('compreso il capitale rimborsato', euro(ce.risparmio + ce.capitaleRimborsato))}
+        {ce.capitaleRimborsato > 0 && <div className="small muted" style={{ marginTop: 2 }}>La quota capitale delle rate riduce il debito: è nelle spese, ma non è persa.</div>}
       </section>
       )}
 
