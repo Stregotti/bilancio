@@ -41,7 +41,9 @@ export const ISTRUZIONI: Capitolo[] = [
   {
     id: 'home', titolo: 'Home', schede: [
       { id: 'home', titolo: 'Cosa mostra', righe: [
-        'Il numero grande è il **totale spese del mese**, con la barra del budget e quanto resta. Sotto: entrate e risparmio (in Famiglia: avanzo).',
+        'Il numero grande è il **totale spese del mese** (nel Personale le sole spese tue), con la barra del budget e quanto resta. Sotto tre riquadri: entrate, contributi e risparmio (in Famiglia: avanzo).',
+        "Nel Personale **Alla Famiglia** divide i contributi in **ordinari** (i versamenti pianificati, es. la quota per il mutuo) e **straordinari** (spese comuni anticipate o abbuonate e conguagli, meno i rimborsi ricevuti).",
+        "In Famiglia **Pagate da voi** sono le spese pagate dai vostri conti personali (contributi straordinari); sotto **Entrate** vedi i contributi ordinari arrivati dai vostri conti.",
         "Le frecce cambiano mese; il periodo segue il giorno di inizio scelto in Impostazioni (es. dall'accredito dello stipendio).",
         'In basso le cinque sezioni; il **+** al centro aggiunge un movimento da qualsiasi schermata. In alto a destra: **Report** (grafici), **Altro** e la (i) delle istruzioni.',
       ] },
@@ -139,7 +141,8 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'voci', titolo: 'Le righe del Bilancio', righe: [
         'Il conto economico del periodo: **Mese**, **Da inizio anno** o **Anno**.',
         'Righe: entrate, spese, **contributi alla Famiglia** (i giroconti con quella causale e le spese comuni lasciate come contributo) e **risparmio netto**, in percentuale delle entrate.',
-        'In Famiglia: entrate (i contributi dei componenti), spese e avanzo.',
+        'Nel Personale, sotto i contributi: quanto è **ordinario** e quanto **straordinario**.',
+        "In Famiglia: entrate (di cui i **contributi ordinari** dai vostri conti), **contributi straordinari** (le spese pagate da voi, meno i rimborsi fatti dalla Famiglia), spese e avanzo. L'avanzo conta entrambi i contributi.",
       ] },
       { id: 'categorie', titolo: 'Spese per categoria', righe: [
         'Ogni macro-categoria con la sua quota; tocca per vedere le sottocategorie.',

@@ -19,7 +19,7 @@ export function StoricoVista() {
       const a = Number(m.data.slice(0, 4));
       perAnno.set(a, [...(perAnno.get(a) ?? []), m]);
     }
-    return [...perAnno.entries()].sort((a, b) => a[0] - b[0]).map(([anno, ms]) => ({ anno, ce: contoEconomico(ms, s.categorie) }));
+    return [...perAnno.entries()].sort((a, b) => a[0] - b[0]).map(([anno, ms]) => ({ anno, ce: contoEconomico(ms, s.categorie, s.conti) }));
   }, [s.movimenti, s.categorie]);
 
   const macroList = macroDiSpesa(s.categorie).concat([...new Set(s.categorie.filter((c) => c.tipo === 'spesa' && !c.attiva).map((c) => c.macro))]).filter((v, i, a) => a.indexOf(v) === i);

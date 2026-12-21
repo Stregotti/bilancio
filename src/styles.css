@@ -49,6 +49,11 @@ a { color: var(--accent); }
 .tessere { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
 .tessera { background: rgba(255,255,255,.12); border-radius: 12px; padding: 12px; }
 .tessera .v { font-size: 20px; font-weight: 700; }
+.tessere.tre { grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+.tessere.tre .tessera { padding: 9px 8px; min-width: 0; }
+.tessere.tre .tessera .v { font-size: 16px; white-space: nowrap; letter-spacing: -0.2px; }
+.tessere.tre .small { font-size: 11px; line-height: 1.3; }
+.tessere.tre .riga1 { white-space: nowrap; }
 
 /* Testata bianca delle altre schermate */
 .testata-chiara { background: var(--surface); border-bottom: 1px solid var(--line); padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 12px; display: flex; flex-direction: column; gap: 8px; }

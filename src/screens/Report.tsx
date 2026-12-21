@@ -3,7 +3,7 @@ import { NoteCollegate, etichettaCollegamento, noteAttive } from './Note';
 const chiaveMese = (anno: number, i: number) => `${anno}-${String(i + 1).padStart(2, '0')}`;
 import { useStato } from '../data/store';
 import {
-  budgetVoce, contoEconomico, euro, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi, periodo, periodoDi, statoBudget, MESI_BREVI,
+  budgetVoce, contoEconomico, contributiPersonali, contributiRicevuti, euro, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi, periodo, periodoDi, statoBudget, MESI_BREVI,
 } from '../data/calc';
 import { BarraBudget, Icona, Info, Selettore, TestataChiara, classeStato, vai } from '../ui/comuni';
 import { useContabilita } from '../data/store';
@@ -70,7 +70,7 @@ function AndamentoAnno() {
   const corrente = periodoDi(oggi(), g);
   const anno = corrente.anno;
   const famiglia = useContabilita() === 'famiglia';
-  const perMese = useMemo(() => Array.from({ length: 12 }, (_, i) => contoEconomico(nelPeriodo(s.movimenti, periodo(anno, i, g)), s.categorie)), [s.movimenti, s.categorie, anno, g]);
+  const perMese = useMemo(() => Array.from({ length: 12 }, (_, i) => contoEconomico(nelPeriodo(s.movimenti, periodo(anno, i, g)), s.categorie, s.conti)), [s.movimenti, s.categorie, anno, g]);
   const budgetMese = macroDiSpesa(s.categorie).reduce((t, m) => t + (budgetVoce(s.budget, s.categorie, anno, 'macro', m, [corrente.mese]) ?? 0), 0);
   const spese = perMese.map((c) => c.spese);
   const max = Math.max(...spese, budgetMese, 1) * 1.1;
@@ -118,7 +118,7 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
 
   const mesi = vista === 'mese' ? [corrente.mese] : vista === 'ytd' ? Array.from({ length: corrente.mese + 1 }, (_, i) => i) : Array.from({ length: 12 }, (_, i) => i);
   const intervallo = { inizio: periodo(anno, mesi[0], g).inizio, fine: periodo(anno, mesi[mesi.length - 1], g).fine };
-  const ce = useMemo(() => contoEconomico(nelPeriodo(s.movimenti, intervallo), s.categorie), [s.movimenti, s.categorie, intervallo.inizio, intervallo.fine]);
+  const ce = useMemo(() => contoEconomico(nelPeriodo(s.movimenti, intervallo), s.categorie, s.conti), [s.movimenti, s.categorie, intervallo.inizio, intervallo.fine]);
   const titolo = vista === 'mese' ? `${corrente.etichetta} · ${corrente.intervallo}` : vista === 'ytd' ? `Gennaio – ${MESI_BREVI[corrente.mese]} ${anno}` : `Anno ${anno}`;
 
   const macro = macroDiSpesa(s.categorie).map((m) => {
@@ -136,7 +136,11 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
   const maxSpesa = Math.max(...macro.map((x) => x.speso), 1);
 
   const famiglia = useContabilita() === 'famiglia';
-  const tasso = ce.entrate >= 100 ? Math.round((ce.risparmio / ce.entrate) * 100) : null;
+  const base = ce.entrate + ce.contributiStraordinari;
+  const tasso = base >= 100 ? Math.round((ce.risparmio / base) * 100) : null;
+  const movI = useMemo(() => nelPeriodo(s.movimenti, intervallo), [s.movimenti, intervallo.inizio, intervallo.fine]);
+  const cp = useMemo(() => contributiPersonali(movI), [movI]);
+  const cr = useMemo(() => contributiRicevuti(movI, s.conti), [movI, s.conti]);
   const chiaviMesi = new Set(mesi.map((i) => chiaveMese(anno, i)));
   const noteMesi = noteAttive(s).filter((n) => n.collegamento === 'periodo' && chiaviMesi.has(n.collegatoA ?? '')).sort((x, y) => (x.collegatoA ?? '').localeCompare(y.collegatoA ?? ''));
   const noteCat = new Map<string, string[]>();
@@ -164,9 +168,12 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
       <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <div className="small muted" style={{ fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>{titolo}<Info a="bilancio/voci" piccola etichetta="Istruzioni: contributi Famiglia e risparmio netto" /></div>
         {riga('Entrate', `+${euro(ce.entrate)}`, { color: 'var(--ok)' })}
+        {famiglia && ce.entrate > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', marginTop: -4 }}><span>di cui contributi ordinari dai vostri conti{Math.abs(cr.altreEntrate) >= 0.01 ? ` (altre entrate ${euro(cr.altreEntrate)})` : ''}</span><span className="num">{euro(cr.ordinari)}</span></div>}
+        {famiglia && Math.abs(ce.contributiStraordinari) >= 0.01 && riga('Contributi straordinari (spese pagate da voi)', `+${euro(ce.contributiStraordinari)}`, { color: 'var(--ok)' })}
         {riga(famiglia ? 'Spese' : 'Spese personali', ce.spese ? `−${euro(ce.spese)}` : euro(0))}
         {ce.capitaleRimborsato > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', marginTop: -4 }}><span>di cui quota capitale delle rate (riduce il debito, non è persa)</span><span className="num">{euro(ce.capitaleRimborsato)}</span></div>}
         {!famiglia && riga('Contributi Famiglia', ce.contributiFamiglia ? `−${euro(ce.contributiFamiglia)}` : euro(0))}
+        {!famiglia && Math.abs(ce.contributiFamiglia) >= 0.01 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', marginTop: -4 }}><span>ordinari {euro(cp.ordinari)} · straordinari {euro(cp.straordinari)}</span></div>}
         {ce.investitoPatrimonio > 0 && <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between' }}><span>Investito nel patrimonio, fuori dalle spese (es. acquisto casa)</span><span className="num">{euro(ce.investitoPatrimonio)}</span></div>}
         {riga(`${famiglia ? "Avanzo" : "Risparmio netto"}${tasso !== null ? ` · ${tasso}%` : ''}`, euro(ce.risparmio), { fontWeight: 700, fontSize: 16, borderTop: '1px solid var(--line)', paddingTop: 10, color: 'var(--accent)' })}
         {ce.capitaleRimborsato > 0 && <div className="small" style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}><span>{famiglia ? 'Avanzo' : 'Risparmio'} compreso il capitale rimborsato</span><span className="num">{euro(ce.risparmio + ce.capitaleRimborsato)}</span></div>}

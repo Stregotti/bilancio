@@ -103,12 +103,13 @@ export interface ContoEconomico {
   contributiFamiglia: number;
   capitaleRimborsato: number; // di cui quota capitale delle rate dei mutui (già nelle spese): riduce il debito, resta nel patrimonio
   investitoPatrimonio: number; // spese capitalizzate (es. acquisto casa): vanno nel patrimonio
+  contributiStraordinari: number; // Famiglia: spese pagate dai componenti (conti «Anticipato da…») meno i rimborsi: finanziano le spese come le entrate
   risparmio: number;
   perCategoria: Map<string, number>; // id categoria → importo (spese personali o entrate)
   perMacro: Map<string, number>; // macro di spesa → importo
 }
 
-export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): ContoEconomico {
+export function contoEconomico(movimenti: Movimento[], categorie: Categoria[], conti?: Conto[]): ContoEconomico {
   const cat = new Map(categorie.map((c) => [c.id, c]));
   const perCategoria = new Map<string, number>();
   const perMacro = new Map<string, number>();
@@ -144,7 +145,46 @@ export function contoEconomico(movimenti: Movimento[], categorie: Categoria[]): 
       contributiFamiglia -= m.importo;
     }
   }
-  return { entrate, spese, contributiFamiglia, capitaleRimborsato, investitoPatrimonio, risparmio: entrate - spese - contributiFamiglia, perCategoria, perMacro };
+  // Famiglia: le spese pagate da voi sono contributi (straordinari), quindi l'avanzo le conta come le entrate.
+  const contributiStraordinari = conti?.some((c) => c.membro) ? contributiRicevuti(movimenti, conti).straordinari : 0;
+  return { entrate, spese, contributiFamiglia, capitaleRimborsato, investitoPatrimonio, contributiStraordinari, risparmio: entrate + contributiStraordinari - spese - contributiFamiglia, perCategoria, perMacro };
+}
+
+/**
+ * Personale: contributi alla Famiglia divisi in
+ * - ordinari: versamenti pianificati (giroconti «Contributo Famiglia», es. la quota per il mutuo), meno le restituzioni;
+ * - straordinari: spese comuni anticipate o abbuonate, conguagli tra voi, meno i rimborsi ricevuti dalla Famiglia.
+ */
+export function contributiPersonali(movimenti: Movimento[]): { ordinari: number; straordinari: number } {
+  let ordinari = 0, straordinari = 0;
+  for (const m of movimenti) {
+    if (m.eliminato) continue;
+    if (m.tipo === 'spesa' && m.comune && m.statoComune !== 'rimborsata') straordinari += m.importo * (m.quotaComune ?? 1);
+    else if (m.tipo !== 'giroconto') continue;
+    else if (m.causale === 'contributo_famiglia') ordinari += m.importo;
+    else if (m.causale === 'conguaglio_famiglia') straordinari += m.contoId ? m.importo : -m.importo;
+    else if (daFamiglia(m)) { if (m.causale === 'restituzione_contributo') ordinari -= m.importo; else straordinari -= m.importo; }
+  }
+  return { ordinari: Math.round(ordinari * 100) / 100, straordinari: Math.round(straordinari * 100) / 100 };
+}
+
+/**
+ * Famiglia: da dove arrivano i soldi.
+ * - ordinari: entrate sui contributi dei componenti (versamenti dai conti personali), meno le restituzioni;
+ * - altre entrate: tutte le altre entrate della Famiglia;
+ * - straordinari: spese pagate da voi (conti «Anticipato da…»), meno i rimborsi fatti dalla Famiglia.
+ */
+export function contributiRicevuti(movimenti: Movimento[], conti: Conto[]): { ordinari: number; altreEntrate: number; straordinari: number } {
+  const anticipi = new Set(conti.filter((c) => c.membro).map((c) => c.id));
+  let ordinari = 0, altreEntrate = 0, straordinari = 0;
+  for (const m of movimenti) {
+    if (m.eliminato) continue;
+    if (m.tipo === 'entrata') { if (m.categoriaId?.startsWith('fe-contributo-')) ordinari += m.importo; else altreEntrate += m.importo; }
+    else if (m.tipo === 'spesa' && anticipi.has(m.contoId)) straordinari += m.importo;
+    else if (m.tipo === 'giroconto' && m.causale === 'rimborso_componente') straordinari -= m.importo;
+  }
+  const r = (x: number) => Math.round(x * 100) / 100;
+  return { ordinari: r(ordinari), altreEntrate: r(altreEntrate), straordinari: r(straordinari) };
 }
 
 // ---------- Budget ----------

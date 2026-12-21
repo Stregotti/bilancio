@@ -154,7 +154,7 @@ export function layoutAnno(s: Stato, anno: number): Promise<Uint8Array> {
     const rr = 2 + mi;
     scrivi(en, 1, rr, { v: MESI[mi].toUpperCase(), s: 'grassetto' });
     const delMese = delAnno.filter((m) => Number(m.data.slice(5, 7)) === mi + 1);
-    const ce = contoEconomico(delMese, s.categorie);
+    const ce = contoEconomico(delMese, s.categorie, s.conti);
     vociE.forEach((c, i) => { const v = r2(ce.perCategoria.get(c.id) ?? 0); if (v) scrivi(en, 2 + i, rr, { v, s: 'euro' }); });
     scrivi(en, cTot, rr, { f: `SUM(${rif(2, rr)}:${rif(cTot - 1, rr)})`, v: r2(ce.entrate), s: 'euroGrassetto' });
     scrivi(en, cSpese, rr, { f: `'${fogli[mi].nome}'!C${pos[mi].totale}`, v: fogli[mi].celle.get(`C${pos[mi].totale}`)?.v as number, s: 'euro' });
