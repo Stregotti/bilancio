@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { store, useStato, useStatoDi } from '../data/store';
 import { contributiPersonali, contributiRicevuti, daFamiglia, daIso, euro, euroSegno, nelPeriodo, oggi, periodoDi, saldoConto, spostaPeriodo, MESI } from '../data/calc';
 import { AllineaSaldo } from './AllineaSaldo';
@@ -58,6 +58,38 @@ export function Movimenti({ soloComuni, contoId, filtro, giorno, delta: deltaIni
       .sort((a, b) => (b.data + b.creatoIl).localeCompare(a.data + a.creatoIl));
   }, [s.movimenti, p.inizio, testo, comuni, contoId, filtro]);
 
+  // Subtotali della vista (conto o filtro): periodo scelto e da inizio anno (dal primo periodo di gennaio).
+  const inizioAnno = spostaPeriodo(p, -p.mese, g).inizio;
+  const subtotali = useMemo(() => {
+    if (!conto && !filtro) return null;
+    const vista = (da: string, a: string) => s.movimenti.filter((m) => !m.eliminato && m.data >= da && m.data < a && delConto(m) && nelFiltro(m));
+    const calcola = (ms: Movimento[]) => {
+      if (conto) {
+        let entrate = 0, uscite = 0;
+        for (const m of ms) {
+          const v = m.tipo === 'entrata' ? m.importo : m.tipo === 'spesa' ? -m.importo : m.contoDestId === conto.id ? m.importo : -m.importo;
+          if (v >= 0) entrate += v; else uscite -= v;
+        }
+        return { righe: [['Entrate', entrate], ['Uscite', -uscite]] as [string, number][], totale: entrate - uscite };
+      }
+      if (filtro === 'famiglia') { const c = contributiPersonali(ms); return { righe: [['ordinari', c.ordinari], ['straordinari', c.straordinari]] as [string, number][], totale: c.ordinari + c.straordinari }; }
+      if (filtro === 'anticipate') return { righe: [], totale: contributiRicevuti(ms, s.conti).straordinari };
+      return { righe: [], totale: ms.reduce((t, m) => t + m.importo, 0) };
+    };
+    return { periodo: calcola(vista(p.inizio, p.fine)), anno: calcola(vista(inizioAnno, p.fine)) };
+  }, [s.movimenti, p.inizio, contoId, filtro]);
+  const Subtotali = () => subtotali && (
+    <div className="small" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto auto', columnGap: 14, rowGap: 3, alignItems: 'baseline', borderTop: '1px solid var(--line-soft)', paddingTop: 8 }}>
+      <span /><span className="muted" style={{ textAlign: 'right' }}>{MESI[p.mese]}</span><span className="muted" style={{ textAlign: 'right' }}>da inizio anno</span>
+      {subtotali.periodo.righe.map(([t, v], i) => (
+        <Fragment key={t}><span className="muted">{t}</span><span className="num" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{euro(v, true)}</span><span className="num" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{euro(subtotali.anno.righe[i][1], true)}</span></Fragment>
+      ))}
+      <b>{conto ? 'Netto' : 'Totale'}</b>
+      <b className="num" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{euro(subtotali.periodo.totale, true)}</b>
+      <b className="num" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{euro(subtotali.anno.totale, true)}</b>
+    </div>
+  );
+
   const gruppi = new Map<string, typeof lista>();
   lista.forEach((m) => gruppi.set(m.data, [...(gruppi.get(m.data) ?? []), m]));
 
@@ -89,20 +121,17 @@ export function Movimenti({ soloComuni, contoId, filtro, giorno, delta: deltaIni
               <button type="button" className="btn bordo" style={{ flex: 1 }} onClick={() => setAllinea(!allinea)} aria-expanded={allinea}>Allinea saldo</button>
               <button type="button" className="btn bordo" style={{ flex: 1 }} onClick={() => vai('movimenti')}>Tutti i movimenti</button>
             </div>
+            <Subtotali />
             {allinea && <AllineaSaldo conto={conto} chiudi={() => setAllinea(false)} />}
           </div>
         )}
         {filtro && (() => {
-          const tot = filtro === 'entrate' ? lista.reduce((t, m) => t + m.importo, 0) : 0;
-          const cp = filtro === 'famiglia' ? contributiPersonali(lista) : null;
-          const cr = filtro === 'anticipate' ? contributiRicevuti(lista, s.conti) : null;
           return (
             <div className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '4px solid var(--accent)' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <div style={{ flex: 1 }}><div className="small muted">{p.etichetta}{testo.trim() ? ' · ricerca in tutti i periodi' : ''}</div><b style={{ fontSize: 16 }}>{TITOLI[filtro]}</b></div>
-                <b className="num" style={{ fontSize: 17 }}>{euro(cp ? cp.ordinari + cp.straordinari : cr ? cr.straordinari : tot, true)}</b>
               </div>
-              {cp && <div className="small muted num">ordinari {euro(cp.ordinari, true)} · straordinari {euro(cp.straordinari, true)}</div>}
+              <Subtotali />
               {filtro === 'entrate' && (s.impostazioni.membri ?? []).length > 0 && (() => {
                 // Famiglia: entrate per componente (contributi dai vostri conti) e altre entrate.
                 const per = new Map<string, number>();
@@ -113,7 +142,12 @@ export function Movimenti({ soloComuni, contoId, filtro, giorno, delta: deltaIni
             </div>
           );
         })()}
-        {testo.trim() && !comuni && <div className="small muted" style={{ padding: '0 4px' }}>Ricerca in tutti i periodi: {lista.length} {lista.length === 1 ? 'movimento' : 'movimenti'}.</div>}
+        {testo.trim() && !comuni && <div className="small muted" style={{ padding: '0 4px', display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+          <span>Ricerca in tutti i periodi: {lista.length} {lista.length === 1 ? 'movimento' : 'movimenti'}</span>
+          {lista.length > 0 && <span className="num" style={{ whiteSpace: 'nowrap' }}>
+            {(() => { const e = lista.filter((m) => m.tipo === 'entrata').reduce((t, m) => t + m.importo, 0), u = lista.filter((m) => m.tipo === 'spesa').reduce((t, m) => t + m.importo, 0); return `${e ? `+${euro(e, true)} ` : ''}${u ? `−${euro(u, true)}` : ''}`; })()}
+          </span>}
+        </div>}
         {!comuni && !testo.trim() ? (
           <div className="scheda" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
             <button type="button" className="icona-btn" aria-label="Periodo precedente" onClick={() => setDelta(delta - 1)}><Icona nome="sx" size={18} /></button>

@@ -192,7 +192,7 @@ export const ISTRUZIONI: Capitolo[] = [
       ] },
       { id: 'conti', titolo: 'Liquidità e conti', righe: [
         'Totali per conti correnti, conti deposito, contanti e carte. Il tipo del conto si sceglie in **Altro → Conti e carte**.',
-        'La scheda **Conti** mostra i saldi uno per uno; tocca un conto o una carta (anche dalla Home) per vedere **solo i suoi movimenti** (in alto c\'è il nome del conto): da lì puoi anche **allinearne il saldo** o tornare a tutti i movimenti.',
+        'La scheda **Conti** mostra i saldi uno per uno; tocca un conto o una carta (anche dalla Home) per vedere **solo i suoi movimenti** (in alto c\'è il nome del conto): da lì puoi anche **allinearne il saldo** o tornare a tutti i movimenti. In alto trovi i **subtotali** di entrate, uscite e netto del mese e **da inizio anno** (lo stesso negli elenchi aperti dai riquadri della Home).',
         'Un addebito della carta già registrato non compare più tra i prossimi addebiti.',
       ] },
       { id: 'investimenti', titolo: 'Investimenti', righe: [
