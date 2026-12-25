@@ -33,7 +33,7 @@ export const ISTRUZIONI: Capitolo[] = [
         "Ogni mese l'app salva una copia Excel nella cartella Export su Drive.",
       ] },
       { id: 'privacy', titolo: 'Privacy', righe: [
-        "L'occhio in Home nasconde o mostra le cifre (•••• €); in **Impostazioni** scegli come si apre l'app.",
+        "L'occhio in Home (e nella schermata del PIN, prima di entrare) nasconde o mostra le cifre (•••• €). L'app **ricorda l'ultima scelta**; in **Impostazioni → Privacy** puoi invece farla aprire sempre con le cifre visibili o sempre nascoste.",
         "**PIN e impronta/volto:** blocco all'apertura e dopo il tempo che scegli con l'app in secondo piano.",
       ] },
     ],

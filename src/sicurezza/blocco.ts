@@ -2,7 +2,7 @@
 // Le impostazioni valgono per questo dispositivo e non vanno su Drive.
 // Il PIN non è salvato: si conserva solo un'impronta (PBKDF2-SHA256 con sale casuale).
 import { useSyncExternalStore } from 'react';
-import { impostaNascoste, nascostiPerDefault } from '../data/privacy';
+import { applicaAvvioCifre } from '../data/privacy';
 
 const CHIAVE = 'bilancio.blocco';
 const CHIAVE_TENTATIVI = 'bilancio.blocco.tentativi';
@@ -46,7 +46,7 @@ function sblocca() {
 export function bloccaOra() {
   if (!cacheConfig) return;
   bloccato = true;
-  impostaNascoste(nascostiPerDefault());
+  applicaAvvioCifre();
   avvisa();
 }
 

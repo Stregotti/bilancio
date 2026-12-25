@@ -5,7 +5,7 @@ import { ImportaBanca } from './ImportaBanca';
 import { ImpostaFamiglia, RegolaConti } from './Famiglia';
 import { AggiornaValori, SchedaPosizione } from './Patrimonio';
 import { ElencoNote, NoteCollegate, SchedaNota } from './Note';
-import { impostaDefaultNascosti, impostaNascoste, useDefaultNascosti } from '../data/privacy';
+import { impostaAvvioCifre, useAvvioCifre } from '../data/privacy';
 import {
   attivaBiometria, biometriaDisponibile, disattivaBiometria, disattivaBlocco, impostaDopoMinuti, impostaPin, pinCorretto, useConfigBlocco,
 } from '../sicurezza/blocco';
@@ -518,16 +518,17 @@ function Notifiche() {
 
 // ---------- Privacy e accesso (valgono solo per questo dispositivo) ----------
 function Privacy() {
-  const nascosti = useDefaultNascosti();
+  const avvio = useAvvioCifre();
   return (
     <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <h2>Privacy</h2>
       <span className="small muted">All'apertura dell'app le cifre sono</span>
       <div className="segmenti">
-        <button type="button" aria-pressed={!nascosti} onClick={() => { impostaDefaultNascosti(false); impostaNascoste(false); }}>Visibili</button>
-        <button type="button" aria-pressed={nascosti} onClick={() => { impostaDefaultNascosti(true); impostaNascoste(true); }}>Nascoste</button>
+        <button type="button" aria-pressed={avvio === 'ultima'} onClick={() => impostaAvvioCifre('ultima')}>Ultima scelta</button>
+        <button type="button" aria-pressed={avvio === 'visibili'} onClick={() => impostaAvvioCifre('visibili')}>Visibili</button>
+        <button type="button" aria-pressed={avvio === 'nascoste'} onClick={() => impostaAvvioCifre('nascoste')}>Nascoste</button>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>In Home l'occhio accanto al risparmio le mostra o nasconde al volo.</p>
+      <p className="small muted" style={{ margin: 0 }}>L'occhio in Home (e nella schermata del PIN) le mostra o nasconde al volo.</p>
     </section>
   );
 }

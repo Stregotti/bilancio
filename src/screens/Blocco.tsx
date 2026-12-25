@@ -5,6 +5,7 @@ import {
 } from '../sicurezza/blocco';
 import { useStato } from '../data/store';
 import { Icona } from '../ui/comuni';
+import { alternaCifre, useCifreNascoste } from '../data/privacy';
 
 export function Tastierino({ lunghezza, onCompleto, errore }: {
   lunghezza: number; onCompleto: (pin: string) => void; errore?: number;
@@ -57,6 +58,7 @@ export function SchermataBlocco() {
     if (config?.credenziale && !provato.current) { provato.current = true; sbloccaConBiometria(); }
   }, []);
 
+  const nascoste = useCifreNascoste();
   if (!config) return null;
   const daInviare = s.daInviare?.length ?? 0;
 
@@ -76,6 +78,11 @@ export function SchermataBlocco() {
 
   return (
     <div className="blocco">
+      <button type="button" className="icona-btn" onClick={alternaCifre} aria-pressed={nascoste}
+        aria-label={nascoste ? 'Entra con le cifre visibili' : 'Entra con le cifre nascoste'}
+        style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 12px)', right: 12, display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 10px', color: 'inherit' }}>
+        <Icona nome={nascoste ? 'occhioChiuso' : 'occhio'} size={20} /><span className="small">{nascoste ? 'Cifre nascoste' : 'Cifre visibili'}</span>
+      </button>
       <div className="lucchetto"><Icona nome="lucchetto" size={28} /></div>
       <h1>Bilancio</h1>
       <p className="small" style={{ margin: 0, minHeight: 20 }}>
