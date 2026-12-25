@@ -80,8 +80,8 @@ export function SchermataBlocco() {
     <div className="blocco">
       <button type="button" className="icona-btn" onClick={alternaCifre} aria-pressed={nascoste}
         aria-label={nascoste ? 'Entra con le cifre visibili' : 'Entra con le cifre nascoste'}
-        style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 12px)', right: 12, display: 'flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 10px', color: 'inherit' }}>
-        <Icona nome={nascoste ? 'occhioChiuso' : 'occhio'} size={20} /><span className="small">{nascoste ? 'Cifre nascoste' : 'Cifre visibili'}</span>
+        style={{ position: 'absolute', top: 'calc(env(safe-area-inset-top, 0px) + 12px)', right: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, padding: 0, color: 'inherit' }}>
+        <Icona nome={nascoste ? 'occhioChiuso' : 'occhio'} size={24} />
       </button>
       <div className="lucchetto"><Icona nome="lucchetto" size={28} /></div>
       <h1>Bilancio</h1>

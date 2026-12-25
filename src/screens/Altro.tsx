@@ -528,7 +528,7 @@ function Privacy() {
         <button type="button" aria-pressed={avvio === 'visibili'} onClick={() => impostaAvvioCifre('visibili')}>Visibili</button>
         <button type="button" aria-pressed={avvio === 'nascoste'} onClick={() => impostaAvvioCifre('nascoste')}>Nascoste</button>
       </div>
-      <p className="small muted" style={{ margin: 0 }}>L'occhio in Home (e nella schermata del PIN) le mostra o nasconde al volo.</p>
+      <p className="small muted" style={{ margin: 0 }}>L'occhio in Home e nella schermata del PIN le mostra o nasconde al volo.</p>
     </section>
   );
 }
