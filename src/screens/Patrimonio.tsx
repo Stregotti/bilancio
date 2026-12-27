@@ -1,7 +1,7 @@
 // Patrimonio: netto, composizione per classe, cuscinetti di disponibilità, posizioni con capitale e andamento.
 import { useMemo, useState, type ReactNode } from 'react';
 import { store, useContabilita, useStato, useStatoDi } from '../data/store';
-import type { ClassePatrimonio, PianoRate, Posizione } from '../data/types';
+import type { ClassePatrimonio, Movimento, PianoRate, Posizione, Ricorrente } from '../data/types';
 import { contoEconomico, euro, euroVisibile, MESI_BREVI, nelPeriodo, saldoConto } from '../data/calc';
 import {
   andamento, attive, COLORI_CLASSI, NOMI_CLASSI, oggiIso, piano as pianoRate, rataAl, ratePagate, residuo, riepilogo, valore, valorePrudente, type ClasseRiepilogo,
@@ -31,16 +31,36 @@ function Testata({ titolo, indietro }: { titolo: string; indietro: () => void })
   );
 }
 
-/** Media mensile degli ultimi 12 mesi: spese (nel Personale anche i contributi alla Famiglia, che servono comunque). */
-function spesaMensile(movimenti: Parameters<typeof nelPeriodo>[0], categorie: Parameters<typeof contoEconomico>[1]): { totale: number; spese: number; contributi: number; mesi: number } {
-  const fine = oggiIso();
+/**
+ * Spesa media mensile degli ultimi 12 mesi, per tradurre i cuscinetti in mesi.
+ * Personale: spese personali + contributi ricorrenti alla Famiglia (le spese ricorrenti di tipo contributo, es. la quota
+ * del mutuo; non i versamenti una tantum) + spese comuni anticipate − quelle poi rimborsate dalla Famiglia.
+ * Famiglia: le spese della Famiglia.
+ * Se i dati coprono meno di un anno, la media usa i mesi davvero coperti (almeno 1).
+ */
+function spesaMensile(movimenti: Movimento[], categorie: Parameters<typeof contoEconomico>[1], ricorrenti: Ricorrente[]) {
+  const oggi = oggiIso();
+  const dom = new Date(); dom.setDate(dom.getDate() + 1);
+  const fine = dom.toISOString().slice(0, 10); // fine esclusa: conto anche i movimenti di oggi
   const d = new Date(); d.setFullYear(d.getFullYear() - 1);
   const inizio = d.toISOString().slice(0, 10);
-  const ce = contoEconomico(nelPeriodo(movimenti, { inizio, fine }), categorie);
-  // Se lo storico è più corto di un anno, divido per i mesi davvero coperti (almeno 1).
-  const primo = movimenti.filter((m) => !m.eliminato && m.tipo === 'spesa' && m.data >= inizio).reduce((x, m) => (m.data < x ? m.data : x), fine);
-  const mesi = Math.min(12, Math.max(1, (Date.parse(fine) - Date.parse(primo)) / (30.44 * 86400000)));
-  return { totale: (ce.spese + ce.contributiFamiglia) / mesi, spese: ce.spese / mesi, contributi: ce.contributiFamiglia / mesi, mesi };
+  const ms = nelPeriodo(movimenti, { inizio, fine });
+  const ce = contoEconomico(ms, categorie);
+  const contrRic = ricorrenti.filter((r) => r.tipo === 'giroconto' && (r.causale ?? 'contributo_famiglia') === 'contributo_famiglia');
+  const ricorrente = (m: Movimento) => m.id.startsWith('ric-') || contrRic.some((r) => Math.abs(r.importo - m.importo) < 1);
+  let contributi = 0, anticipate = 0, rimborsi = 0;
+  for (const m of ms) {
+    if (m.tipo === 'giroconto' && m.causale === 'contributo_famiglia' && ricorrente(m)) contributi += m.importo;
+    else if (m.tipo === 'spesa' && m.comune) {
+      const v = m.importo * (m.quotaComune ?? 1);
+      anticipate += v;
+      if (m.statoComune === 'rimborsata') rimborsi += v;
+    } else if (m.tipo === 'giroconto' && !m.contoId && m.causale === 'rimborso_componente') rimborsi += m.importo;
+  }
+  const primo = movimenti.filter((m) => !m.eliminato && m.tipo === 'spesa' && m.data >= inizio).reduce((x, m) => (m.data < x ? m.data : x), oggi);
+  const mesi = Math.min(12, Math.max(1, (Date.parse(oggi) - Date.parse(primo)) / (30.44 * 86400000)));
+  const voci = { spese: ce.spese / mesi, contributi: contributi / mesi, anticipate: anticipate / mesi, rimborsi: rimborsi / mesi };
+  return { ...voci, totale: voci.spese + voci.contributi + voci.anticipate - voci.rimborsi, mesi };
 }
 
 function Torta({ parti }: { parti: { k: ClasseRiepilogo; v: number }[] }) {
@@ -119,7 +139,8 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
   const membri = fam.impostazioni.membri?.length ?? 0;
   const r = useMemo(() => riepilogo(s, contab === 'personale' && membri ? { famiglia: fam, quotaFamiglia: 1 / membri } : {}),
     [s.conti, s.movimenti, s.patrimonio, fam.conti, fam.movimenti, fam.patrimonio, contab]);
-  const mensile = useMemo(() => spesaMensile(s.movimenti, s.categorie), [s.movimenti, s.categorie]);
+  const mensile = useMemo(() => spesaMensile(s.movimenti, s.categorie, s.ricorrenti), [s.movimenti, s.categorie, s.ricorrenti]);
+  const [calcolo, setCalcolo] = useState(false);
   const mesi = (v: number) => (mensile.totale > 0 ? `${(v / mensile.totale).toFixed(1).replace('.', ',')} mesi di spese` : '');
   const pos = attive(s.patrimonio);
   const vecchie = pos.filter((p) => p.classe !== 'debito' && giorniDa(p.dataValore) > 92);
@@ -151,9 +172,27 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
               <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{sotto}</span><span>{mesi(v as number)}</span></div>
             </div>
           ))}
-          {mensile.totale > 0 && <p className="small muted" style={{ margin: 0 }}>
-            Mesi calcolati su {euro(mensile.totale)} al mese (media {mensile.mesi >= 11.9 ? 'degli ultimi 12 mesi' : `di ${Math.round(mensile.mesi)} ${Math.round(mensile.mesi) === 1 ? 'mese' : 'mesi'} di dati`}){mensile.contributi ? `: spese personali ${euro(mensile.spese)} + contributi alla Famiglia ${euro(mensile.contributi)}` : ''}.
-          </p>}
+          {mensile.totale > 0 && (
+            <>
+              <button type="button" className="link-btn small" aria-expanded={calcolo} onClick={() => setCalcolo(!calcolo)}
+                style={{ display: 'flex', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 44, padding: 0, fontSize: 13 }}>
+                <span style={{ display: 'inline-flex', transform: calcolo ? 'rotate(180deg)' : undefined }}><Icona nome="giu" size={14} /></span> Come si calcolano i mesi
+              </button>
+              {calcolo && (
+                <div className="small muted" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 16, rowGap: 2, paddingLeft: 12, borderLeft: '2px solid var(--line)' }}>
+                  <span style={{ gridColumn: '1 / -1', marginBottom: 2 }}>Importo diviso la spesa media al mese ({mensile.mesi >= 11.9 ? 'ultimi 12 mesi' : `${Math.round(mensile.mesi)} ${Math.round(mensile.mesi) === 1 ? 'mese' : 'mesi'} di dati`}):</span>
+                  {contab === 'personale' ? <>
+                    <span>Spese personali</span><span className="num" style={{ textAlign: 'right' }}>{euro(mensile.spese)}</span>
+                    <span>+ Contributi ricorrenti alla Famiglia</span><span className="num" style={{ textAlign: 'right' }}>{euro(mensile.contributi)}</span>
+                    <span>+ Spese comuni anticipate</span><span className="num" style={{ textAlign: 'right' }}>{euro(mensile.anticipate)}</span>
+                    <span>− Rimborsate dalla Famiglia</span><span className="num" style={{ textAlign: 'right' }}>{euro(mensile.rimborsi)}</span>
+                  </> : <><span>Spese della Famiglia</span><span className="num" style={{ textAlign: 'right' }}>{euro(mensile.spese)}</span></>}
+                  <b>= al mese</b><b className="num" style={{ textAlign: 'right' }}>{euro(mensile.totale)}</b>
+                  {contab === 'personale' && <span style={{ gridColumn: '1 / -1', marginTop: 4 }}>I versamenti una tantum (es. dalla tredicesima) non contano: sono risparmio, non spesa.</span>}
+                </div>
+              )}
+            </>
+          )}
           {contab === 'famiglia' && r.vincolato > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, borderTop: '1px solid var(--line-soft)', paddingTop: 8 }}><span>Vincolato ({[...new Set(pos.filter((p) => p.vincolataPer).map((p) => p.vincolataPer))].join(', ')})</span><b className="num">{euro(r.vincolato)}</b></div>}
           {contab === 'personale' && r.perClasse.famiglia !== 0 && <p className="small muted" style={{ margin: 0 }}>La quota Famiglia ({membri ? Math.round(100 / membri) : 0}%) è il patrimonio netto della Famiglia senza i fondi vincolati: le posizioni della Famiglia non sono mai anche qui.</p>}
         </section>

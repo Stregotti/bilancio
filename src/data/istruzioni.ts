@@ -190,7 +190,8 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'usare', titolo: 'Quanto puoi usare', righe: [
         'Liquidità e disponibilità a breve, separate da ciò che è vincolato (fondi pensione, fondi per i figli).',
         "**Liquidità di emergenza** = conti correnti e contanti meno le carte da addebitare. **Disponibilità** = in più i conti deposito e gli investimenti svincolabili.",
-        "I **mesi** dividono questi importi per la spesa media mensile degli ultimi 12 mesi: nel Personale **spese personali + contributi alla Famiglia** (anche quelli straordinari); sotto il riquadro vedi la cifra usata.",
+        "I **mesi** dividono questi importi per la spesa media mensile degli ultimi 12 mesi. Nel Personale: **spese personali + contributi ricorrenti** alla Famiglia (le spese ricorrenti di tipo contributo, es. la quota del mutuo) **+ spese comuni anticipate − quelle rimborsate** dalla Famiglia. I versamenti una tantum (es. dalla tredicesima) non contano: sono risparmio.",
+        "Tocca **Come si calcolano i mesi** sotto il riquadro per vedere le singole voci.",
       ] },
       { id: 'conti', titolo: 'Liquidità e conti', righe: [
         'Totali per conti correnti, conti deposito, contanti e carte. Il tipo del conto si sceglie in **Altro → Conti e carte**.',
