@@ -192,6 +192,9 @@ export const ISTRUZIONI: Capitolo[] = [
         "**Liquidità di emergenza** = conti correnti e contanti meno le carte da addebitare. **Disponibilità** = in più i conti deposito e gli investimenti svincolabili.",
         "I **mesi** dividono questi importi per la spesa media mensile degli ultimi 12 mesi. Nel Personale: **spese personali + contributi ricorrenti** alla Famiglia (le spese ricorrenti di tipo contributo, es. la quota del mutuo) **+ spese comuni anticipate − quelle rimborsate** dalla Famiglia. I versamenti una tantum (es. dalla tredicesima) non contano: sono risparmio.",
         "Tocca **Come si calcolano i mesi** sotto il riquadro per vedere le singole voci.",
+        "**Contributi ricorrenti**: i movimenti creati dalle **spese ricorrenti** (Altro → Spese ricorrenti) di giroconto verso la Famiglia, e i contributi inseriti a mano con lo stesso importo di una di esse (entro 1 €). Contano solo i movimenti già registrati: una ricorrente da confermare entra dopo la conferma.",
+        "**Meno di 12 mesi di dati**: l'app divide per i mesi davvero coperti, dalla prima spesa registrata negli ultimi 12 mesi a oggi (anche non interi, almeno 1). Esempio: prima spesa il 27 settembre, oggi 27 dicembre → 3 mesi; 4.500 € in tutto → 1.500 € al mese. Contano anche le spese importate dallo storico.",
+        "Con pochi mesi di dati la media è meno affidabile: una spesa grossa e rara pesa molto di più. Nel dettaglio vedi sempre su quanti mesi è calcolata («ultimi 12 mesi» o «N mesi di dati»).",
       ] },
       { id: 'conti', titolo: 'Liquidità e conti', righe: [
         'Totali per conti correnti, conti deposito, contanti e carte. Il tipo del conto si sceglie in **Altro → Conti e carte**.',
