@@ -189,6 +189,8 @@ export const ISTRUZIONI: Capitolo[] = [
       ] },
       { id: 'usare', titolo: 'Quanto puoi usare', righe: [
         'Liquidità e disponibilità a breve, separate da ciò che è vincolato (fondi pensione, fondi per i figli).',
+        "**Liquidità di emergenza** = conti correnti e contanti meno le carte da addebitare. **Disponibilità** = in più i conti deposito e gli investimenti svincolabili.",
+        "I **mesi** dividono questi importi per la spesa media mensile degli ultimi 12 mesi: nel Personale **spese personali + contributi alla Famiglia** (anche quelli straordinari); sotto il riquadro vedi la cifra usata.",
       ] },
       { id: 'conti', titolo: 'Liquidità e conti', righe: [
         'Totali per conti correnti, conti deposito, contanti e carte. Il tipo del conto si sceglie in **Altro → Conti e carte**.',

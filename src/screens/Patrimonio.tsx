@@ -31,12 +31,16 @@ function Testata({ titolo, indietro }: { titolo: string; indietro: () => void })
   );
 }
 
-/** Spesa media mensile degli ultimi 12 mesi (spese + contributi alla Famiglia), per tradurre i cuscinetti in mesi. */
-function spesaMensile(movimenti: Parameters<typeof nelPeriodo>[0], categorie: Parameters<typeof contoEconomico>[1]): number {
+/** Media mensile degli ultimi 12 mesi: spese (nel Personale anche i contributi alla Famiglia, che servono comunque). */
+function spesaMensile(movimenti: Parameters<typeof nelPeriodo>[0], categorie: Parameters<typeof contoEconomico>[1]): { totale: number; spese: number; contributi: number; mesi: number } {
   const fine = oggiIso();
   const d = new Date(); d.setFullYear(d.getFullYear() - 1);
-  const ce = contoEconomico(nelPeriodo(movimenti, { inizio: d.toISOString().slice(0, 10), fine }), categorie);
-  return (ce.spese + ce.contributiFamiglia) / 12;
+  const inizio = d.toISOString().slice(0, 10);
+  const ce = contoEconomico(nelPeriodo(movimenti, { inizio, fine }), categorie);
+  // Se lo storico è più corto di un anno, divido per i mesi davvero coperti (almeno 1).
+  const primo = movimenti.filter((m) => !m.eliminato && m.tipo === 'spesa' && m.data >= inizio).reduce((x, m) => (m.data < x ? m.data : x), fine);
+  const mesi = Math.min(12, Math.max(1, (Date.parse(fine) - Date.parse(primo)) / (30.44 * 86400000)));
+  return { totale: (ce.spese + ce.contributiFamiglia) / mesi, spese: ce.spese / mesi, contributi: ce.contributiFamiglia / mesi, mesi };
 }
 
 function Torta({ parti }: { parti: { k: ClasseRiepilogo; v: number }[] }) {
@@ -116,7 +120,7 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
   const r = useMemo(() => riepilogo(s, contab === 'personale' && membri ? { famiglia: fam, quotaFamiglia: 1 / membri } : {}),
     [s.conti, s.movimenti, s.patrimonio, fam.conti, fam.movimenti, fam.patrimonio, contab]);
   const mensile = useMemo(() => spesaMensile(s.movimenti, s.categorie), [s.movimenti, s.categorie]);
-  const mesi = (v: number) => (mensile > 0 ? `${(v / mensile).toFixed(1).replace('.', ',')} mesi di spese` : '');
+  const mesi = (v: number) => (mensile.totale > 0 ? `${(v / mensile.totale).toFixed(1).replace('.', ',')} mesi di spese` : '');
   const pos = attive(s.patrimonio);
   const vecchie = pos.filter((p) => p.classe !== 'debito' && giorniDa(p.dataValore) > 92);
   const gruppi: { titolo: string; classi: ClassePatrimonio[] }[] = [
@@ -147,6 +151,9 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
               <div className="small muted" style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><span>{sotto}</span><span>{mesi(v as number)}</span></div>
             </div>
           ))}
+          {mensile.totale > 0 && <p className="small muted" style={{ margin: 0 }}>
+            Mesi calcolati su {euro(mensile.totale)} al mese (media {mensile.mesi >= 11.9 ? 'degli ultimi 12 mesi' : `di ${Math.round(mensile.mesi)} ${Math.round(mensile.mesi) === 1 ? 'mese' : 'mesi'} di dati`}){mensile.contributi ? `: spese personali ${euro(mensile.spese)} + contributi alla Famiglia ${euro(mensile.contributi)}` : ''}.
+          </p>}
           {contab === 'famiglia' && r.vincolato > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, borderTop: '1px solid var(--line-soft)', paddingTop: 8 }}><span>Vincolato ({[...new Set(pos.filter((p) => p.vincolataPer).map((p) => p.vincolataPer))].join(', ')})</span><b className="num">{euro(r.vincolato)}</b></div>}
           {contab === 'personale' && r.perClasse.famiglia !== 0 && <p className="small muted" style={{ margin: 0 }}>La quota Famiglia ({membri ? Math.round(100 / membri) : 0}%) è il patrimonio netto della Famiglia senza i fondi vincolati: le posizioni della Famiglia non sono mai anche qui.</p>}
         </section>
