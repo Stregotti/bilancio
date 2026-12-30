@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { store, useStato, useStatoDi } from '../data/store';
 import { contributiPersonali, contributiRicevuti, daFamiglia, daIso, euro, euroSegno, nelPeriodo, oggi, periodoDi, saldoConto, spostaPeriodo, MESI } from '../data/calc';
 import { AllineaSaldo } from './AllineaSaldo';
+import { descriviGiroconto } from '../ui/movimento';
 import type { Movimento } from '../data/types';
 import { Icona, TestataChiara, toast, vai } from '../ui/comuni';
 
@@ -172,11 +173,11 @@ export function Movimenti({ soloComuni, contoId, filtro, giorno, delta: deltaIni
                   // Nella vista di un conto anche i giroconti hanno il segno: + se entrano, − se escono.
                   const v = m.tipo === 'entrata' ? m.importo : m.tipo === 'spesa' ? -m.importo : conto ? (m.contoDestId === conto.id ? m.importo : -m.importo) : 0;
                   return (
-                    <button type="button" key={m.id} className="riga" onClick={() => vai(m.causale === 'conguaglio_famiglia' || m.causale === 'conguaglio' || m.causale === 'dalla_famiglia' ? 'altro/regola' : m.posizioneId && (m.causale === 'investimento' || m.causale === 'disinvestimento' || m.causale === 'estinzione') ? `altro/posizione?id=${m.posizioneId}` : `nuovo?id=${m.id}`)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>
+                    <button type="button" key={m.id} className="riga" onClick={() => vai(m.causale === 'conguaglio_famiglia' || m.causale === 'conguaglio' || m.causale === 'dalla_famiglia' ? 'altro/regola' : `nuovo?id=${m.id}`)} style={{ width: '100%', background: 'none', border: 0, borderBottom: '1px solid var(--line-soft)', textAlign: 'left' }}>
                       <div className="corpo">
                         <div className="titolo">{m.descrizione || nomeCat.get(m.categoriaId ?? '') || 'Giroconto'}{conNota.has(m.id) && <span className="muted" style={{ marginLeft: 6, verticalAlign: -3 }} aria-label="con nota"><Icona nome="nota" size={15} /></span>}</div>
                         <div className="sotto">
-                          {m.causale === 'dalla_famiglia' ? `Dalla Famiglia · ${nomeConto.get(m.contoDestId ?? '') ?? ''}` : m.causale === 'conguaglio_famiglia' ? `Conguaglio Famiglia · ${nomeConto.get(m.contoId || m.contoDestId || '') ?? ''}` : m.causale === 'conguaglio' ? 'Conguaglio tra i componenti' : m.causale === 'estinzione' ? `Estinzione parziale · ${nomeConto.get(m.contoId) ?? ''}` : m.causale === 'investimento' ? `Investimento · ${nomeConto.get(m.contoId) ?? ''}` : m.causale === 'disinvestimento' ? `Disinvestimento · ${nomeConto.get(m.contoDestId ?? '') ?? ''}` : m.tipo === 'giroconto' ? `${lato(m.contoId, m)} → ${lato(m.contoDestId, m)}` : `${nomeCat.get(m.categoriaId ?? '') ?? (m.comune ? 'Spesa comune (Famiglia)' : '')} · ${nomeConto.get(m.contoId) ?? ''}`}
+                          {m.causale === 'dalla_famiglia' ? `Dalla Famiglia · ${nomeConto.get(m.contoDestId ?? '') ?? ''}` : m.causale === 'conguaglio_famiglia' ? `Conguaglio Famiglia · ${nomeConto.get(m.contoId || m.contoDestId || '') ?? ''}` : m.causale === 'conguaglio' ? 'Conguaglio tra i componenti' : m.tipo === 'giroconto' ? (descriviGiroconto(m, (id) => nomeConto.get(id), s.patrimonio) ?? `${lato(m.contoId, m)} → ${lato(m.contoDestId, m)}`) : `${nomeCat.get(m.categoriaId ?? '') ?? (m.comune ? 'Spesa comune (Famiglia)' : '')} · ${nomeConto.get(m.contoId) ?? ''}`}
                           {m.comune ? ` · comune${(m.quotaComune ?? 1) < 1 ? ` ${Math.round((m.quotaComune ?? 1) * 100)}%` : ''}` : ''}
                         </div>
                       </div>

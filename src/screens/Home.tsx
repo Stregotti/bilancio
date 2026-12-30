@@ -1,4 +1,5 @@
 import { SpecchioSaldo } from './SpecchioSaldo';
+import { descriviGiroconto } from '../ui/movimento';
 import { Info } from '../ui/comuni';
 import { useMemo, useState } from 'react';
 import { useContabilita, useStato, useStatoDi } from '../data/store';
@@ -193,7 +194,7 @@ export function Home() {
                   <div className="corpo">
                     <div className="titolo">{m.descrizione || (m.categoriaId ? nomeCat.get(m.categoriaId) : 'Giroconto')}</div>
                     <div className="sotto">
-                      {m.tipo === 'giroconto' ? `${nomeConto.get(m.contoId) ?? '?'} → ${nomeConto.get(m.contoDestId ?? '') ?? '?'}` : `${nomeCat.get(m.categoriaId ?? '') ?? 'Senza categoria'} · ${nomeConto.get(m.contoId) ?? '?'}`}
+                      {m.tipo === 'giroconto' ? (descriviGiroconto(m, (id) => nomeConto.get(id), s.patrimonio) ?? `${nomeConto.get(m.contoId) ?? '?'} → ${nomeConto.get(m.contoDestId ?? '') ?? '?'}`) : `${nomeCat.get(m.categoriaId ?? '') ?? 'Senza categoria'} · ${nomeConto.get(m.contoId) ?? '?'}`}
                       {m.comune ? ' · comune' : ''} · {d.getDate()} {MESI_BREVI[d.getMonth()]}
                     </div>
                   </div>

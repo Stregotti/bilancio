@@ -17,7 +17,55 @@ const CAUSALI: { v: NonNullable<Movimento['causale']>; t: string }[] = [
   { v: 'altro', t: 'Tra conti' },
 ];
 
+// Movimenti nati da un'operazione del Patrimonio (versamento, vendita, estinzione): l'altro lato è una posizione,
+// non un conto. Qui si cambiano solo descrizione e note; importo, data e conto dalla scheda della posizione.
+const DA_PATRIMONIO = new Set(['investimento', 'disinvestimento', 'estinzione']);
+
 export function Inserimento({ id }: { id?: string | null }) {
+  const s = useStato();
+  const m = id ? s.movimenti.find((x) => x.id === id) : undefined;
+  if (m && m.tipo === 'giroconto' && m.posizioneId && DA_PATRIMONIO.has(m.causale ?? '')) return <MovimentoPatrimonio m={m} />;
+  return <ModuloMovimento id={id} />;
+}
+
+function MovimentoPatrimonio({ m }: { m: Movimento }) {
+  const s = useStato();
+  const [descrizione, setDescrizione] = useState(m.descrizione ?? '');
+  const pos = s.patrimonio.find((p) => p.id === m.posizioneId);
+  const conto = s.conti.find((c) => c.id === (m.causale === 'disinvestimento' ? m.contoDestId : m.contoId));
+  const tipo = m.causale === 'investimento' ? 'Versamento' : m.causale === 'disinvestimento' ? 'Vendita / rimborso' : 'Estinzione parziale';
+  const chiudi = () => (history.length > 1 ? history.back() : vai('movimenti'));
+  async function salva() {
+    await store.salvaMovimento({ ...m, descrizione: descrizione.trim() || undefined });
+    toast('Movimento aggiornato');
+    chiudi();
+  }
+  const riga = (t: string, v: string) => <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 16, fontSize: 14 }}><span className="muted">{t}</span><b style={{ textAlign: 'right' }}>{v}</b></div>;
+  return (
+    <div className="app">
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(8px + env(safe-area-inset-top, 0px)) 12px 0 8px' }}>
+        <button type="button" className="icona-btn" aria-label="Chiudi" onClick={chiudi}><Icona nome="chiudi" /></button>
+        <b style={{ fontSize: 15 }}>{tipo} · {contabilitaAttiva() === 'famiglia' ? 'Famiglia' : 'Personale'}</b>
+        <Info a="patrimonio/operazioni" />
+      </header>
+      <main className="pagina" style={{ gap: 14 }}>
+        <div className="importo-grande num" style={{ color: m.causale === 'disinvestimento' ? 'var(--ok)' : undefined }}>{m.causale === 'disinvestimento' ? '+' : '−'}{euroVisibile(m.importo, true)}</div>
+        <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {riga('Data', m.data.split('-').reverse().join('/'))}
+          {riga(m.causale === 'disinvestimento' ? 'Arriva sul conto' : 'Dal conto', conto?.nome ?? '—')}
+          {riga(m.causale === 'disinvestimento' ? 'Dalla posizione' : 'Verso la posizione', pos ? `${pos.nome} (Patrimonio)` : 'posizione eliminata')}
+          <div className="small muted" style={{ marginTop: 4 }}>Nasce da un'operazione del Patrimonio: per cambiare importo, data o conto, o per annullarla, apri la posizione.</div>
+          {pos && <button type="button" className="btn bordo" onClick={() => vai(`altro/posizione?id=${pos.id}`)}>Apri {pos.nome}</button>}
+        </section>
+        <label className="campo">Descrizione<input value={descrizione} onChange={(e) => setDescrizione(e.target.value)} placeholder={tipo} /></label>
+        <NoteCollegate collegamento="movimento" a={m.id} titolo="Note" compatta />
+        <button type="button" className="btn pieno largo" onClick={salva}>Salva</button>
+      </main>
+    </div>
+  );
+}
+
+function ModuloMovimento({ id }: { id?: string | null }) {
   const s = useStato();
   const esistente = id ? s.movimenti.find((m) => m.id === id) : undefined;
   const conti = s.conti.filter((c) => c.attivo);
