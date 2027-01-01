@@ -3,7 +3,7 @@ import { NoteCollegate, etichettaCollegamento, noteAttive } from './Note';
 const chiaveMese = (anno: number, i: number) => `${anno}-${String(i + 1).padStart(2, '0')}`;
 import { useStato } from '../data/store';
 import {
-  budgetVoce, contoEconomico, contributiPersonali, contributiRicevuti, euro, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi, periodo, periodoDi, statoBudget, MESI_BREVI,
+  budgetVoce, contoEconomico, contributiPersonali, contributiRicevuti, euro, giornoInizioPml, macroDiSpesa, nelPeriodo, oggi, periodo, periodoDi, spostaPeriodo, statoBudget, MESI_BREVI,
 } from '../data/calc';
 import { BarraBudget, Icona, Info, Selettore, TestataChiara, classeStato, vai } from '../ui/comuni';
 import { useContabilita } from '../data/store';
@@ -67,8 +67,11 @@ export function Report() {
 function AndamentoAnno() {
   const s = useStato();
   const g = giornoInizioPml(s.impostazioni);
-  const corrente = periodoDi(oggi(), g);
-  const anno = corrente.anno;
+  const oggiP = periodoDi(oggi(), g);
+  // Nei primi due mesi dell'anno si parte dall'anno appena chiuso, per fare i conti; le frecce cambiano anno.
+  const [anno, setAnno] = useState(oggiP.mese <= 1 ? oggiP.anno - 1 : oggiP.anno);
+  const inCorso = anno === oggiP.anno;
+  const corrente = inCorso ? oggiP : { ...oggiP, mese: anno < oggiP.anno ? 11 : -1 };
   const famiglia = useContabilita() === 'famiglia';
   const perMese = useMemo(() => Array.from({ length: 12 }, (_, i) => contoEconomico(nelPeriodo(s.movimenti, periodo(anno, i, g)), s.categorie, s.conti)), [s.movimenti, s.categorie, anno, g]);
   const budgetMese = macroDiSpesa(s.categorie).reduce((t, m) => t + (budgetVoce(s.budget, s.categorie, anno, 'macro', m, [corrente.mese]) ?? 0), 0);
@@ -79,13 +82,15 @@ function AndamentoAnno() {
   const maxCum = Math.max(...cumulato.map((v) => Math.abs(v ?? 0)), 1) * 1.1;
   return (
     <>
+      <NavAnno anno={anno} onCambia={setAnno} massimo={oggiP.anno} />
+      <RiepilogoAnno anno={anno} perMese={perMese} fino={corrente.mese} />
       <section className="sezione">
         <h2>{famiglia ? 'Spese' : 'Spese personali'} per mese, {anno}</h2>
         <div className="scheda" style={{ padding: '14px 12px 10px' }}>
           <div className="grafico" role="img" aria-label={`Spese per mese nel ${anno}`}>
             {budgetMese > 0 && <span className="linea-budget" style={{ bottom: `${(budgetMese / max) * 140}px` }} />}
             {spese.map((v, i) => (
-              <div key={i} title={`${MESI_BREVI[i]}: ${euro(v)}`} style={{ height: `${(Math.max(v, 0) / max) * 140}px`, background: i === corrente.mese ? 'var(--accent)' : budgetMese > 0 && v > budgetMese ? 'var(--bad-fill)' : '#9FC7C2' }} />
+              <div key={i} title={`${MESI_BREVI[i]}: ${euro(v)}`} style={{ height: `${(Math.max(v, 0) / max) * 140}px`, background: inCorso && i === corrente.mese ? 'var(--accent)' : budgetMese > 0 && v > budgetMese ? 'var(--bad-fill)' : '#9FC7C2' }} />
             ))}
           </div>
           <div className="assi">{MESI_BREVI.map((m) => <div key={m}>{m.charAt(0).toUpperCase()}</div>)}</div>
@@ -101,10 +106,42 @@ function AndamentoAnno() {
             ))}
           </div>
           <div className="assi">{MESI_BREVI.map((m) => <div key={m}>{m.charAt(0).toUpperCase()}</div>)}</div>
-          <div className="small muted" style={{ marginTop: 8 }}>Ad oggi: <b className="num">{euro(cumulato[corrente.mese] ?? 0)}</b></div>
+          <div className="small muted" style={{ marginTop: 8 }}>{inCorso ? 'Ad oggi' : `Totale ${anno}`}: <b className="num">{euro(cumulato[Math.max(corrente.mese, 0)] ?? 0)}</b></div>
         </div>
       </section>
     </>
+  );
+}
+
+/** Frecce per scorrere gli anni (fino all'anno in corso). */
+function NavAnno({ anno, onCambia, massimo }: { anno: number; onCambia: (a: number) => void; massimo: number }) {
+  return (
+    <div className="scheda" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
+      <button type="button" className="icona-btn" aria-label="Anno precedente" onClick={() => onCambia(anno - 1)}><Icona nome="sx" size={18} /></button>
+      <b style={{ fontSize: 16 }}>{anno}{anno === massimo ? ' (in corso)' : ''}</b>
+      <button type="button" className="icona-btn" aria-label="Anno successivo" disabled={anno >= massimo} onClick={() => onCambia(anno + 1)} style={{ opacity: anno >= massimo ? 0.3 : 1 }}><Icona nome="dx" size={18} /></button>
+    </div>
+  );
+}
+
+/** Riepilogo dell'anno: entrate, spese, risparmio, tasso; per un anno in corso fino a oggi. */
+function RiepilogoAnno({ anno, perMese, fino }: { anno: number; perMese: ReturnType<typeof contoEconomico>[]; fino: number }) {
+  const famiglia = useContabilita() === 'famiglia';
+  const mesi = perMese.slice(0, fino < 0 ? 0 : fino + 1);
+  const t = mesi.reduce((a, c) => ({ entrate: a.entrate + c.entrate + c.contributiStraordinari, spese: a.spese + c.spese, contributi: a.contributi + c.contributiFamiglia, risparmio: a.risparmio + c.risparmio }), { entrate: 0, spese: 0, contributi: 0, risparmio: 0 });
+  const tasso = t.entrate >= 100 ? Math.round((t.risparmio / t.entrate) * 100) : null;
+  const riga = (n: string, v: string, forte = false) => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', columnGap: 16, fontSize: forte ? 16 : 14, fontWeight: forte ? 700 : undefined }}><span>{n}</span><span className="num" style={{ whiteSpace: 'nowrap' }}>{v}</span></div>
+  );
+  return (
+    <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div className="small muted">Riepilogo {anno}{fino < 11 ? ` · gennaio – ${MESI_BREVI[Math.max(fino, 0)]}` : ''}</div>
+      {riga(famiglia ? 'Entrate e contributi' : 'Entrate', euro(t.entrate))}
+      {riga(famiglia ? 'Spese' : 'Spese personali', euro(t.spese))}
+      {!famiglia && riga('Contributi Famiglia', euro(t.contributi))}
+      {riga(`${famiglia ? 'Avanzo' : 'Risparmio'}${tasso !== null ? ` · ${tasso}%` : ''}`, euro(t.risparmio), true)}
+      {mesi.length > 0 && riga('Media spese al mese', euro(t.spese / mesi.length))}
+    </section>
   );
 }
 
@@ -113,8 +150,12 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
   const g = giornoInizioPml(s.impostazioni);
   const [vista, setVista] = useState<Vista>('mese');
   const [aperta, setAperta] = useState<string | null>(null);
-  const corrente = periodoDi(oggi(), g);
+  // Periodo di riferimento: le frecce spostano di un mese (vista Mese) o di un anno (Da inizio anno / Anno).
+  const [delta, setDelta] = useState(0);
+  const oggiP = periodoDi(oggi(), g);
+  const corrente = spostaPeriodo(oggiP, delta, g);
   const anno = corrente.anno;
+  const passo = vista === 'mese' ? 1 : 12;
 
   const mesi = vista === 'mese' ? [corrente.mese] : vista === 'ytd' ? Array.from({ length: corrente.mese + 1 }, (_, i) => i) : Array.from({ length: 12 }, (_, i) => i);
   const intervallo = { inizio: periodo(anno, mesi[0], g).inizio, fine: periodo(anno, mesi[mesi.length - 1], g).fine };
@@ -161,6 +202,14 @@ function ContoEconomicoVista({ parte }: { parte: 'bilancio' | 'budget' }) {
   return (
     <>
       <Selettore etichetta="Periodo" valore={vista} onCambia={setVista} valori={[{ v: 'mese', t: 'Mese' }, { v: 'ytd', t: 'Da inizio anno' }, { v: 'anno', t: 'Anno' }]} />
+      <div className="scheda" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px' }}>
+        <button type="button" className="icona-btn" aria-label={vista === 'mese' ? 'Mese precedente' : 'Anno precedente'} onClick={() => setDelta(delta - passo)}><Icona nome="sx" size={18} /></button>
+        <div style={{ textAlign: 'center' }}><b>{vista === 'mese' ? corrente.etichetta : anno}</b>{delta !== 0 && <div><button type="button" className="link small" style={{ minHeight: 28 }} onClick={() => setDelta(0)}>torna a oggi</button></div>}</div>
+        <button type="button" className="icona-btn" aria-label={vista === 'mese' ? 'Mese successivo' : 'Anno successivo'} disabled={delta + passo > 0} onClick={() => setDelta(delta + passo)} style={{ opacity: delta + passo > 0 ? 0.3 : 1 }}><Icona nome="dx" size={18} /></button>
+      </div>
+      {oggiP.mese <= 1 && delta === 0 && (
+        <button type="button" className="btn bordo" onClick={() => { setVista('anno'); setDelta(-12); }}>Vedi il {oggiP.anno - 1} completo</button>
+      )}
 
       {conBudget ? (
         <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

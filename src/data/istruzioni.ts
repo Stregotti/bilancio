@@ -139,7 +139,8 @@ export const ISTRUZIONI: Capitolo[] = [
   {
     id: 'bilancio', titolo: 'Bilancio', schede: [
       { id: 'voci', titolo: 'Le righe del Bilancio', righe: [
-        'Il conto economico del periodo: **Mese**, **Da inizio anno** o **Anno**.',
+        'Il conto economico del periodo: **Mese**, **Da inizio anno** o **Anno**. Le frecce scorrono i mesi (vista Mese) o gli anni (le altre due); «torna a oggi» riporta al periodo in corso.',
+        'A gennaio e febbraio c\'è anche **Vedi l\'anno precedente completo**, per chiudere i conti dell\'anno appena finito (vale anche in Budget).',
         'Righe: entrate, spese, **contributi alla Famiglia** (i giroconti con quella causale e le spese comuni lasciate come contributo) e **risparmio netto**, in percentuale delle entrate.',
         'Nel Personale, sotto i contributi: quanto è **ordinario** e quanto **straordinario**.',
         "In Famiglia: entrate (di cui i **contributi ordinari** dai vostri conti), **contributi straordinari** (le spese pagate da voi, meno i rimborsi fatti dalla Famiglia), spese e avanzo. L'avanzo conta entrambi i contributi.",
@@ -280,7 +281,7 @@ export const ISTRUZIONI: Capitolo[] = [
     id: 'report', titolo: 'Report', schede: [
       { id: 'report', titolo: 'I grafici', righe: [
         "Solo grafici, dall'icona in alto a destra.",
-        '**Anno:** spese mese per mese con la linea tratteggiata del budget mensile, e il risparmio accumulato.',
+        '**Anno:** con le frecce scegli l\'anno (a gennaio e febbraio si apre sull\'anno appena chiuso). In alto il **riepilogo** (entrate, spese, contributi, risparmio e tasso, media spese al mese), poi le spese mese per mese con la linea del budget e il risparmio accumulato.',
         "**Storico:** l'andamento negli anni. **Patrimonio:** la composizione per classe.",
       ] },
     ],
