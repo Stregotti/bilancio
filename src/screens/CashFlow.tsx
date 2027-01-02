@@ -14,7 +14,7 @@ export function CashFlowVista() {
   const [aperta, setAperta] = useState<string | null>(null);
   const oggiIso = oggi();
   const p = spostaPeriodo(periodoDi(oggiIso, g), delta, g);
-  const cf = useMemo(() => cashFlow(p, s.movimenti, s.categorie, s.conti, s.previsioni, oggiIso), [s.movimenti, s.categorie, s.conti, s.previsioni, p.inizio]);
+  const cf = useMemo(() => cashFlow(p, s.movimenti, s.categorie, s.conti, s.previsioni, oggiIso, s.patrimonio), [s.movimenti, s.categorie, s.conti, s.previsioni, s.patrimonio, p.inizio]);
   const andamento = useMemo(() => andamentoCassa(p, s.conti, s.movimenti, s.previsioni, oggiIso, s.categorie, g), [s.conti, s.movimenti, s.previsioni, s.categorie, p.inizio, g]);
   const chiave = chiavePeriodo(p);
   const futuro = p.inizio > oggiIso;
@@ -54,7 +54,7 @@ export function CashFlowVista() {
   // Copia solo gli importi base: le partite straordinarie riguardano un solo periodo.
   async function copiaDa(tipo: 'previsto' | 'consuntivo') {
     const pp = spostaPeriodo(p, -1, g);
-    const prec = cashFlow(pp, s.movimenti, s.categorie, s.conti, s.previsioni, oggiIso);
+    const prec = cashFlow(pp, s.movimenti, s.categorie, s.conti, s.previsioni, oggiIso, s.patrimonio);
     const voci = [...prec.entrate, ...prec.uscite].map((r) => ({ r, v: tipo === 'previsto' ? r.base?.importo ?? 0 : r.consuntivo })).filter((x) => x.v !== 0);
     if (voci.length === 0) return toast('Il periodo precedente è vuoto');
     const basiAttuali = cf.previsioni.filter((x) => !x.straordinaria);

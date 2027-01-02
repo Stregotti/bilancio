@@ -221,6 +221,11 @@ export const ISTRUZIONI: Capitolo[] = [
       { id: 'previdenza', titolo: 'Previdenza e Immobiliare', righe: [
         "Un valore per posizione, da aggiornare quando arriva l'estratto.",
       ], visibile: (c) => c.previdenza || c.immobiliare },
+      { id: 'scadenze', titolo: 'Titoli a scadenza', righe: [
+        "Per obbligazioni, titoli di Stato e buoni: nella scheda della posizione apri **Scadenza e rendimento** e indica scadenza, rendimento annuo lordo (cedola o rendimento a scadenza), tipo di tasso, cedola e il conto su cui arriva il rimborso.",
+        "Nell'elenco vedi «scade MM/AAAA · X%»; nel Patrimonio il riquadro **Titoli a scadenza** mostra quelli dei prossimi 12 mesi e il **rendimento medio** (ponderato sul valore).",
+        "Con il conto di rimborso, il Cash Flow del mese di scadenza **prevede** un disinvestimento pari all'ultimo valore; anche la previsione del saldo prima dello stipendio lo conta. Quando il rimborso arriva registralo con **Vendi** (vendita totale) su quel conto.",
+      ] },
       { id: 'estinzione', titolo: 'Estinzione parziale del mutuo', righe: [
         'Nella scheda del mutuo (Patrimonio → il debito) tocca **Registra un rimborso anticipato**: importo, data e conto da cui esce.',
         "Scegli **Riduce la rata** (la durata resta uguale e la rata si ricalcola sul debito rimasto) oppure **Riduce la durata** (la rata resta uguale e il mutuo finisce prima). Vedi subito la nuova rata o la nuova data di fine.",

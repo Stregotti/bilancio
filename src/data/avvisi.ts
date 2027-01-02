@@ -5,7 +5,7 @@
 // lo script del foglio Google, che gira anche ad app chiusa.
 import { storePersonale } from './store';
 import type { Movimento } from './types';
-import { budgetVoce, contoEconomico, coperturaCarte, daIso, euro, giornoInizioPml, isoData, nelPeriodo, oggi, periodoDi, saldoConto, statoBudget } from './calc';
+import { budgetVoce, contoEconomico, coperturaCarte, rimborsiPrevisti, daIso, euro, giornoInizioPml, isoData, nelPeriodo, oggi, periodoDi, saldoConto, statoBudget } from './calc';
 import { scadenze } from './scadenze';
 
 const APP = 'https://stregotti.github.io/bilancio/';
@@ -54,6 +54,7 @@ export function previsioneSaldo(contoId: string, oggiIso = oggi()): PrevisioneSa
       else if (entra) voci.push({ data: d, testo: r.descrizione, importo: r.importo });
     }
   }
+  for (const t of rimborsiPrevisti(s.patrimonio, { inizio: oggiIso, fine: stipendio })) if (t.contoId === contoId) voci.push({ data: t.data, testo: `Rimborso ${t.pos.nome}`, importo: t.importo });
   voci.sort((a, b) => a.data.localeCompare(b.data));
   let corrente = saldo, minimo = saldo, data = oggiIso;
   for (const v of voci) { corrente += v.importo; if (corrente < minimo) { minimo = corrente; data = v.data; } }

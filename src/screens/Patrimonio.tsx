@@ -197,6 +197,8 @@ function VistaPatrimonio({ vaiConti }: { vaiConti: () => void }) {
           {contab === 'personale' && r.perClasse.famiglia !== 0 && <p className="small muted" style={{ margin: 0 }}>La quota Famiglia ({membri ? Math.round(100 / membri) : 0}%) è il patrimonio netto della Famiglia senza i fondi vincolati: le posizioni della Famiglia non sono mai anche qui.</p>}
         </section>
 
+        <ProssimeScadenze pos={pos} />
+
         {vecchie.length > 0 && <div className="avviso-famiglia small">{vecchie.length} posizion{vecchie.length === 1 ? 'e' : 'i'} non aggiornat{vecchie.length === 1 ? 'a' : 'e'} da più di 3 mesi: {vecchie.slice(0, 4).map((p) => p.nome).join(', ')}{vecchie.length > 4 ? '…' : ''}.</div>}
 
         <div className="due">
@@ -348,7 +350,9 @@ function RigaPosizione({ p }: { p: Posizione }) {
   const sotto = [
     p.classe === 'startup' && p.statoStartup && p.chiusa ? STATI[p.statoStartup] : '',
     p.classe === 'debito' && p.piano ? `${pianoRate(p.piano).filter((x) => x.data > oggiIso()).length} rate da ${euro(pianoRate(p.piano).find((x) => x.data > oggiIso())?.rata ?? rataAl(p.piano), true)}` : '',
-    p.classe === 'investimenti' && !p.chiusa ? '' : p.tipo, p.piattaforma, p.vincolataPer ? `vincolato per ${p.vincolataPer}` : '',
+    p.classe === 'investimenti' && !p.chiusa ? '' : p.tipo,
+    p.scadenza && !p.chiusa ? `scade ${p.scadenza.slice(5, 7)}/${p.scadenza.slice(0, 4)}${p.rendimento !== undefined ? ` · ${String(p.rendimento).replace('.', ',')}%` : ''}` : '',
+    p.piattaforma, p.vincolataPer ? `vincolato per ${p.vincolataPer}` : '',
     p.classe !== 'debito' ? (p.dataValore ? `${giorniDa(p.dataValore) > 92 ? '⚠ ' : ''}valore al ${dataBreve(p.dataValore)}` : 'valore da aggiornare') : '',
   ].filter(Boolean).join(' · ');
   return (
@@ -363,6 +367,68 @@ function RigaPosizione({ p }: { p: Posizione }) {
 }
 
 // ---------- Scheda di una posizione ----------
+/** Titoli con scadenza nei prossimi 12 mesi e rendimento medio (ponderato sul valore) dei titoli a reddito fisso. */
+function ProssimeScadenze({ pos }: { pos: Posizione[] }) {
+  const s = useStato();
+  const oggi = oggiIso();
+  const tra12 = `${Number(oggi.slice(0, 4)) + 1}${oggi.slice(4)}`;
+  const titoli = pos.filter((p) => !p.chiusa && !p.eliminato && p.scadenza);
+  if (!titoli.length) return null;
+  const prossime = titoli.filter((p) => p.scadenza! <= tra12).sort((a, b) => a.scadenza!.localeCompare(b.scadenza!));
+  const conR = titoli.filter((p) => p.rendimento !== undefined && valore(p) > 0);
+  const tot = conR.reduce((t, p) => t + valore(p), 0);
+  const medio = tot > 0 ? conR.reduce((t, p) => t + valore(p) * p.rendimento!, 0) / tot : null;
+  const nomeConto = (id?: string) => s.conti.find((c) => c.id === id)?.nome;
+  return (
+    <section className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <b style={{ fontSize: 14, display: 'flex', alignItems: 'center' }}>Titoli a scadenza<Info a="patrimonio/scadenze" piccola /></b>
+      {medio !== null && <div className="small muted">Rendimento medio {medio.toFixed(2).replace('.', ',')}% su {euro(tot)} ({conR.length} {conR.length === 1 ? 'titolo' : 'titoli'})</div>}
+      {prossime.length === 0 ? <div className="small muted">Nessuna scadenza nei prossimi 12 mesi.</div> : prossime.map((p) => (
+        <button type="button" key={p.id} className="riga" onClick={() => vai(`altro/posizione?id=${p.id}`)} style={{ width: '100%', background: 'none', border: 0, borderTop: '1px solid var(--line-soft)', textAlign: 'left', padding: '8px 0' }}>
+          <div className="corpo"><div className="titolo">{p.nome}</div><div className="sotto">scade il {dataBreve(p.scadenza!)}{p.rendimento !== undefined ? ` · ${String(p.rendimento).replace('.', ',')}%` : ''}{nomeConto(p.contoRimborsoId) ? ` · rimborso su ${nomeConto(p.contoRimborsoId)}` : ''}</div></div>
+          <div className="importo num">{euro(valore(p))}</div>
+        </button>
+      ))}
+    </section>
+  );
+}
+
+/** Titoli a reddito fisso: scadenza, rendimento, tipo di tasso, cedola e conto su cui arriva il rimborso. */
+const REDDITO_FISSO = /obbligaz|titol|btp|bot\b|cct|ctz|buon|bfp|deposito|certificat|bond/i;
+function RedditoFisso({ p, set, conti }: { p: Partial<Posizione>; set: (x: Partial<Posizione>) => void; conti: { id: string; nome: string }[] }) {
+  const [aperta, setAperta] = useState(!!p.scadenza || p.rendimento !== undefined || REDDITO_FISSO.test(`${p.tipo ?? ''} ${p.nome ?? ''}`));
+  const [rend, setRend] = useState(p.rendimento !== undefined ? String(p.rendimento).replace('.', ',') : '');
+  if (!aperta) return <button type="button" className="link small" style={{ alignSelf: 'flex-start', minHeight: 44 }} onClick={() => setAperta(true)}>+ Scadenza e rendimento (obbligazioni, titoli di Stato, buoni)</button>;
+  return (
+    <div className="scheda pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <b style={{ fontSize: 14 }}>Scadenza e rendimento</b>
+      <div className="due">
+        <label className="campo">Scadenza<input type="date" value={p.scadenza ?? ''} onChange={(e) => set({ scadenza: e.target.value || undefined })} /></label>
+        <label className="campo">Rendimento annuo lordo %<input inputMode="decimal" value={rend} placeholder="es. 3,25" onChange={(e) => setRend(e.target.value)} onBlur={() => { const v = rend.trim() === '' ? undefined : Number(rend.replace(',', '.')); set({ rendimento: v !== undefined && Number.isFinite(v) ? v : undefined }); }} /></label>
+      </div>
+      <div className="due">
+        <label className="campo">Tasso
+          <select value={p.tassoTipo ?? ''} onChange={(e) => set({ tassoTipo: (e.target.value || undefined) as Posizione['tassoTipo'] })}>
+            <option value="">—</option><option value="fisso">Fisso</option><option value="variabile">Variabile</option>
+          </select>
+        </label>
+        <label className="campo">Cedola
+          <select value={p.cedola ?? ''} onChange={(e) => set({ cedola: (e.target.value || undefined) as Posizione['cedola'] })}>
+            <option value="">—</option>{(['annuale', 'semestrale', 'trimestrale', 'mensile', 'a scadenza'] as const).map((c) => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
+          </select>
+        </label>
+      </div>
+      <label className="campo">Alla scadenza il rimborso arriva su
+        <select value={p.contoRimborsoId ?? ''} onChange={(e) => set({ contoRimborsoId: e.target.value || undefined })}>
+          <option value="">nessun conto (non previsto nel Cash Flow)</option>
+          {conti.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+        </select>
+      </label>
+      {p.scadenza && p.contoRimborsoId && <div className="small muted">Nel Cash Flow del mese di scadenza è previsto un disinvestimento pari all'ultimo valore ({euro(p.valore ?? p.capitale ?? 0)}). Quando arriva, registralo con «Vendi» (vendita totale) su quel conto.</div>}
+    </div>
+  );
+}
+
 export function SchedaPosizione() {
   const s = useStato();
   const { parametri } = useRotta();
@@ -488,6 +554,7 @@ export function SchedaPosizione() {
               </div>
             )}
             {p.classe === 'investimenti' && <button type="button" className="interruttore" aria-pressed={p.svincolabile !== false} onClick={() => set({ svincolabile: p.svincolabile === false })}><span className="traccia" />Svincolabile (conta nella disponibilità)</button>}
+            {p.classe === 'investimenti' && <RedditoFisso p={p} set={set} conti={contiOperazioni} />}
             <label className="campo">Vincolata per (es. un figlio)<input value={p.vincolataPer ?? ''} onChange={(e) => set({ vincolataPer: e.target.value || undefined })} placeholder="Lascia vuoto se non è vincolata" /></label>
             <div className="due">
               <label className="campo">ISIN<input value={p.isin ?? ''} onChange={(e) => set({ isin: e.target.value.trim().toUpperCase() || undefined })} /></label>

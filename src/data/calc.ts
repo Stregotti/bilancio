@@ -1,5 +1,5 @@
 // Calcoli: periodi contabili, saldi, Conto Economico, budget (specifiche, sezione 4).
-import type { Budget, Categoria, Conto, Impostazioni, Movimento, Previsione } from './types';
+import type { Budget, Categoria, Conto, Impostazioni, Movimento, Posizione, Previsione } from './types';
 import { cifreNascoste, MASCHERA } from './privacy';
 import { divisioneRata } from './patrimonio';
 
@@ -328,7 +328,15 @@ const carteSu = (conti: Conto[], liquidi: Conto[]) => {
 };
 const debitoCarte = (carte: Conto[], movimenti: Movimento[], finoA: string) => carte.reduce((t, c) => t + Math.max(0, -saldoConto(c, movimenti, finoA)), 0);
 
-export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categoria[], conti: Conto[], previsioni: Previsione[], oggiIso: string): CashFlow {
+/** Rimborsi dei titoli a scadenza in un intervallo: valore dell'ultima valorizzazione (o capitale), sul conto scelto. */
+export function rimborsiPrevisti(patrimonio: Posizione[], p: { inizio: string; fine: string }): { pos: Posizione; data: string; importo: number; contoId: string }[] {
+  return patrimonio
+    .filter((x) => !x.eliminato && !x.chiusa && x.scadenza && x.contoRimborsoId && x.scadenza >= p.inizio && x.scadenza < p.fine)
+    .map((x) => ({ pos: x, data: x.scadenza!, importo: Math.round((x.valore ?? x.capitale ?? 0) * 100) / 100, contoId: x.contoRimborsoId! }))
+    .filter((x) => x.importo > 0);
+}
+
+export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categoria[], conti: Conto[], previsioni: Previsione[], oggiIso: string, patrimonio: Posizione[] = []): CashFlow {
   const voceDi = new Map(categorie.map((c) => [c.id, c.voceCashFlow || (c.tipo === 'entrata' ? 'Altre entrate' : 'Altre spese')]));
   const { entrate: ve, uscite: vu } = vociCashFlow(categorie);
   const cons = new Map<string, number>();
@@ -349,6 +357,9 @@ export function cashFlow(p: Periodo, movimenti: Movimento[], categorie: Categori
   const delPeriodo = previsioni.filter((x) => x.periodo === k);
   const prev = new Map<string, number>();
   delPeriodo.forEach((x) => prev.set(x.voce, (prev.get(x.voce) ?? 0) + x.importo));
+  // Titoli che scadono nel periodo con un conto di rimborso nel Cash Flow: il rimborso è previsto tra i disinvestimenti.
+  const nelCF = new Set(conti.filter((c) => c.liquidita).map((c) => c.id));
+  for (const t of rimborsiPrevisti(patrimonio, p)) if (nelCF.has(t.contoId)) prev.set(VOCE_DISINVESTIMENTI, (prev.get(VOCE_DISINVESTIMENTI) ?? 0) + t.importo);
   const righe = (voci: string[], entrata: boolean): RigaCashFlow[] => {
     const extra = entrata ? [VOCE_DISINVESTIMENTI].filter((v) => cons.has(v) || prev.has(v)) : [...new Set([...cons.keys(), ...prev.keys()])].filter((v) => !ve.includes(v) && !vu.includes(v) && v !== VOCE_DISINVESTIMENTI);
     return voci.concat(extra)

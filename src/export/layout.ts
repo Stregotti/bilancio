@@ -177,7 +177,7 @@ export function layoutAnno(s: Stato, anno: number): Promise<Uint8Array> {
   const cf = nuovoFoglio('CashFlow');
   const g = s.impostazioni.giornoInizioPeriodo;
   const oggiIso = new Date().toISOString().slice(0, 10);
-  const flussi = [...Array(12)].map((_, mi) => cashFlow(periodo(anno, mi, g), s.movimenti, s.categorie, s.conti, s.previsioni, oggiIso));
+  const flussi = [...Array(12)].map((_, mi) => cashFlow(periodo(anno, mi, g), s.movimenti, s.categorie, s.conti, s.previsioni, oggiIso, s.patrimonio));
   scrivi(cf, 1, 1, { v: `Cash Flow ${anno} · periodi dal ${g} del mese`, s: 'titolo' });
   for (let mi = 0; mi < 12; mi++) {
     const p = periodo(anno, mi, g);

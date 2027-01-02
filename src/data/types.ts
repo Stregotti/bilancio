@@ -148,6 +148,12 @@ export interface Posizione {
   chiusa?: boolean;
   dataChiusura?: string;
   operazioni?: OperazionePosizione[]; // acquisti, vendite, azzeramenti collegati ai conti
+  // Titoli a reddito fisso (obbligazioni, titoli di Stato, buoni postali, conti deposito vincolati)
+  scadenza?: string;              // AAAA-MM-GG
+  rendimento?: number;            // rendimento annuo lordo in % (es. 3.25): cedola o rendimento a scadenza
+  tassoTipo?: 'fisso' | 'variabile';
+  cedola?: 'annuale' | 'semestrale' | 'trimestrale' | 'mensile' | 'a scadenza';
+  contoRimborsoId?: string;       // alla scadenza il rimborso è previsto nel Cash Flow su questo conto
   note?: string;
   ordine?: number;
   creatoIl: string;
